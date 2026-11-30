@@ -38,6 +38,11 @@ OPEN_ROUTES = {
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),
+    ("GET", "/api/v1/auth/config"),
+    ("POST", "/api/v1/auth/verify-email"),
+    ("POST", "/api/v1/auth/verify-email/resend"),
+    ("POST", "/api/v1/auth/password/forgot"),
+    ("POST", "/api/v1/auth/password/reset"),
     ("GET", "/health"),
 }
 
@@ -59,12 +64,16 @@ def _client() -> TestClient:
 
 
 def _signed_in(email: str) -> tuple[TestClient, str]:
+    from tests.integration.test_auth_api import emailed_token
+
     client = _client()
     response = client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": "correct horse", "invite_code": INVITE},
     )
     assert response.status_code == 201
+    verified = client.post("/api/v1/auth/verify-email", json={"token": emailed_token(email, "/verify-email")})
+    assert verified.status_code == 200
     return client, response.json()["data"]["user_id"]
 
 

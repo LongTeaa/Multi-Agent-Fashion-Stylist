@@ -1,6 +1,8 @@
 """Persistent data models and canonical database enums."""
 
 from app.models.entities import (
+    AccountToken,
+    AccountTokenPurpose,
     AuthSession,
     DetectionStatus,
     FeedbackDeliveredOutfit,
@@ -36,6 +38,8 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "AccountToken",
+    "AccountTokenPurpose",
     "AuthSession",
     "DetectionStatus",
     "FeedbackDeliveredOutfit",

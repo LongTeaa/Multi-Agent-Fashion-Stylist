@@ -20,7 +20,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import get_settings
 from app.core.database import create_database_engine, get_engine
-from app.core.dependencies import get_login_rate_limiter
+from app.core.dependencies import get_email_rate_limiter, get_login_rate_limiter, get_mailer
 from app.main import app
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -39,12 +39,18 @@ def offline_context_weather(request: pytest.FixtureRequest, monkeypatch: pytest.
         monkeypatch.setenv("DETECTOR_MODEL", "")
         monkeypatch.delenv("GEMINI_API_KEYS", raising=False)
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    get_settings.cache_clear()
-    get_login_rate_limiter.cache_clear()
-    _reset_engine_cache()
+    # Tests never deliver email; the fake mailer keeps an inspectable outbox.
+    monkeypatch.setenv("EMAIL_BACKEND", "fake")
+    _clear_process_caches()
     yield
+    _clear_process_caches()
+
+
+def _clear_process_caches() -> None:
     get_settings.cache_clear()
     get_login_rate_limiter.cache_clear()
+    get_email_rate_limiter.cache_clear()
+    get_mailer.cache_clear()
     _reset_engine_cache()
 
 

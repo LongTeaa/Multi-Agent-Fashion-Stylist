@@ -40,6 +40,8 @@ def set_user_credentials(database_url: str, *, user_id: str, email: str, passwor
             now = datetime.now(timezone.utc)
             user.email = normalized
             user.password_hash = hash_password(password)
+            # The operator vouches for the address, so no verification email is needed.
+            user.email_verified_at = user.email_verified_at or now
             user.updated_at = now
             session.add(user)
             session.execute(

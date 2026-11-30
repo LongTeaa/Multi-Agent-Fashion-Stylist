@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 
 from app.core.config import get_settings
+from app.core.dependencies import get_mailer
 from app.main import app
 from app.models.entities import InviteCode
 from app.services.auth_service import token_digest
@@ -42,9 +43,28 @@ def _register(client: TestClient, email: str = "lan@example.com", password: str 
     )
 
 
+def emailed_token(address: str, path: str) -> str:
+    message = [m for m in get_mailer().outbox if m.to == address][-1]
+    return message.text.split(f"{path}?token=", 1)[1].split()[0]
+
+
+def register_and_verify(client: TestClient, email: str = "lan@example.com", password: str = "correct horse"):
+    assert _register(client, email, password).status_code == 201
+    return client.post("/api/v1/auth/verify-email", json={"token": emailed_token(email, "/verify-email")})
+
+
 def test_register_sets_a_hardened_session_cookie_and_me_returns_the_account(session_client: TestClient) -> None:
-    response = _register(session_client)
-    assert response.status_code == 201
+    registered = _register(session_client)
+    assert registered.status_code == 201
+    assert registered.json()["data"]["verification_required"] is True
+    assert "set-cookie" not in registered.headers
+    assert session_client.get("/api/v1/auth/me").status_code == 401
+
+    response = session_client.post(
+        "/api/v1/auth/verify-email", json={"token": emailed_token("lan@example.com", "/verify-email")}
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["email_verified"] is True
     cookie = response.headers["set-cookie"].lower()
     assert "stylist_session=" in cookie
     assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
@@ -70,7 +90,7 @@ def test_register_rejects_bad_invites_and_taken_emails(session_client: TestClien
 
 
 def test_login_errors_do_not_reveal_whether_an_email_exists(session_client: TestClient) -> None:
-    _register(session_client)
+    register_and_verify(session_client)
     session_client.cookies.clear()
     wrong_password = session_client.post(
         "/api/v1/auth/login", json={"email": "lan@example.com", "password": "wrong horse"}
@@ -101,7 +121,7 @@ def test_login_is_rate_limited_per_email(session_client: TestClient, monkeypatch
 
 
 def test_logout_revokes_the_session_even_if_the_cookie_is_replayed(session_client: TestClient) -> None:
-    _register(session_client)
+    register_and_verify(session_client)
     token = session_client.cookies.get("stylist_session")
     assert token
 
@@ -125,7 +145,7 @@ def test_logout_revokes_the_session_even_if_the_cookie_is_replayed(session_clien
 def test_state_changing_requests_require_an_allowed_origin(
     session_client: TestClient, headers: dict[str, str], expected: int
 ) -> None:
-    _register(session_client)
+    register_and_verify(session_client)
     response = session_client.put(
         "/api/v1/user/profile/preferences",
         headers=headers,
@@ -141,7 +161,9 @@ def test_header_mode_keeps_working_for_development(migrated_database: tuple[obje
     with TestClient(app) as client:
         me = client.get("/api/v1/auth/me", headers={"X-User-Id": user_id})
     assert me.status_code == 200
-    assert me.json()["data"] == {"user_id": user_id, "email": None, "full_name": None, "auth_mode": "header"}
+    assert me.json()["data"] == {
+        "user_id": user_id, "email": None, "full_name": None, "auth_mode": "header", "email_verified": False,
+    }
 
 
 def test_production_profile_refuses_to_start_in_header_mode(monkeypatch: pytest.MonkeyPatch) -> None:

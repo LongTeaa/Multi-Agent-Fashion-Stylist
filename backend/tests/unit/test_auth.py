@@ -160,6 +160,9 @@ def test_rate_limiter_blocks_per_email_and_per_client_within_the_window() -> Non
         ({"app_env": "production", "auth_mode": "header"}, "AUTH_MODE=session"),
         ({"app_env": "production", "auth_mode": "session", "session_cookie_secure": False}, "SECURE"),
         ({"quota_timezone": "Mars/Olympus"}, "QUOTA_TIMEZONE"),
+        ({"app_env": "production", "auth_mode": "session", "email_backend": "console"}, "EMAIL_BACKEND=smtp"),
+        ({"email_backend": "smtp", "smtp_host": ""}, "SMTP_HOST"),
+        ({"smtp_starttls": True, "smtp_ssl": True}, "SMTP_STARTTLS"),
     ],
 )
 def test_unsafe_auth_configuration_is_refused(values: dict[str, object], message: str) -> None:
@@ -168,7 +171,9 @@ def test_unsafe_auth_configuration_is_refused(values: dict[str, object], message
 
 
 def test_production_session_configuration_is_accepted() -> None:
-    validate_auth_configuration(Settings(app_env="production", auth_mode="session"))
+    validate_auth_configuration(
+        Settings(app_env="production", auth_mode="session", email_backend="smtp", smtp_host="smtp.example.com")
+    )
     validate_auth_configuration(Settings())
 
 

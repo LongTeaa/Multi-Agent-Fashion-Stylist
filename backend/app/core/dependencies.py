@@ -454,3 +454,19 @@ def require_session_in_session_mode(
     """
     if get_settings().auth_mode == "session":
         get_current_user_id(request, session)
+
+
+@lru_cache
+def get_mailer() -> Any:
+    """Return the process-wide mailer for the configured EMAIL_BACKEND."""
+    from app.services.mailer import build_mailer
+
+    return build_mailer(get_settings())
+
+
+@lru_cache
+def get_email_rate_limiter() -> Any:
+    """Return the process-wide limit on verification and reset emails per address."""
+    from app.services.account_service import EmailRateLimiter
+
+    return EmailRateLimiter(limit=get_settings().account_emails_per_hour)

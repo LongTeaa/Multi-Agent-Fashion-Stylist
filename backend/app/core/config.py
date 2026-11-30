@@ -41,6 +41,24 @@ class Settings(BaseSettings):
     login_max_failures_per_client: PositiveInt = 20
     login_failure_window_seconds: PositiveInt = 900
 
+    # Account lifecycle. "invite" requires an invite code to register; "open" does not.
+    registration_mode: Literal["invite", "open"] = "invite"
+    email_verification_required: bool = True
+    verification_token_hours: PositiveInt = 24
+    reset_token_minutes: PositiveInt = 60
+    account_emails_per_hour: PositiveInt = 3
+    # "console" writes emails to the log (development only), "fake" keeps them in memory
+    # for tests, "smtp" sends them; production requires "smtp".
+    email_backend: Literal["console", "fake", "smtp"] = "console"
+    email_from: str = "Fashion Stylist <no-reply@localhost>"
+    smtp_host: str | None = None
+    smtp_port: PositiveInt = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+    smtp_timeout_seconds: PositiveInt = 15
+
     # Daily allowances for work that calls paid providers. 0 means unlimited, the
     # development default; .env.production.example carries the pilot values.
     quota_timezone: str = "Asia/Ho_Chi_Minh"
@@ -238,6 +256,12 @@ def validate_auth_configuration(settings: Settings) -> None:
         raise ValueError("APP_ENV=production requires AUTH_MODE=session; X-User-Id identity is for development only.")
     if settings.app_env == "production" and not settings.session_cookie_secure:
         raise ValueError("APP_ENV=production requires SESSION_COOKIE_SECURE=true.")
+    if settings.app_env == "production" and settings.email_backend != "smtp":
+        raise ValueError("APP_ENV=production requires EMAIL_BACKEND=smtp; other backends do not deliver email.")
+    if settings.email_backend == "smtp" and not (settings.smtp_host and settings.smtp_host.strip()):
+        raise ValueError("EMAIL_BACKEND=smtp requires SMTP_HOST.")
+    if settings.smtp_starttls and settings.smtp_ssl:
+        raise ValueError("Set only one of SMTP_STARTTLS and SMTP_SSL.")
     try:
         from zoneinfo import ZoneInfo
 

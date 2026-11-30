@@ -143,6 +143,11 @@ class User(SQLModel, table=True):
     full_name: str | None = Field(default=None, max_length=200)
     # Argon2id hash; null for accounts that cannot sign in (header-mode development users).
     password_hash: str | None = Field(default=None, max_length=255)
+    # Set when the owner confirms the email address; required to sign in when verification is on.
+    email_verified_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -797,3 +802,33 @@ class UsageCounter(SQLModel, table=True):
     day: date = Field(sa_column=Column(Date, primary_key=True, nullable=False))
     metric: str = Field(primary_key=True, max_length=30)
     count: int = Field(default=0, ge=0)
+
+
+class AccountTokenPurpose(StrEnum):
+    VERIFY_EMAIL = "verify_email"
+    RESET_PASSWORD = "reset_password"
+
+
+class AccountToken(SQLModel, table=True):
+    """A single-use emailed token. Only the SHA-256 hash of the token is stored."""
+
+    __tablename__ = "account_tokens"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_account_tokens_user"),
+        UniqueConstraint("token_hash", name="uq_account_tokens_token_hash"),
+        Index("ix_account_tokens_user_purpose", "user_id", "purpose"),
+    )
+
+    id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
+    user_id: str = Field(max_length=36)
+    purpose: AccountTokenPurpose = Field(sa_column=enum_column(AccountTokenPurpose, "account_token_purpose"))
+    token_hash: str = Field(min_length=64, max_length=64)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    used_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )

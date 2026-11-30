@@ -12,6 +12,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from hashlib import sha256
 
 from argon2 import PasswordHasher
@@ -107,41 +108,46 @@ def register_user(
     *,
     email: str,
     password: str,
-    invite_code: str,
+    invite_code: str | None,
     full_name: str | None,
     now: datetime,
+    require_invite: bool = True,
 ) -> User:
-    """Create an account with a valid invite code. The caller commits.
+    """Create an account; with ``require_invite`` a valid invite code is needed. The caller commits.
 
     The invite is checked before the email, so only holders of a valid code learn
     whether an email is already registered.
     """
     validate_password(password)
-    code_hash = token_digest(invite_code.strip())
-    invite_is_usable = (
-        InviteCode.code_hash == code_hash,
-        InviteCode.used_count < InviteCode.max_uses,
-        or_(InviteCode.expires_at.is_(None), InviteCode.expires_at > now),
-    )
-    if session.exec(select(InviteCode.code_hash).where(*invite_is_usable)).first() is None:
-        raise InvalidInviteCodeError()
+    invite_is_usable: tuple[Any, ...] = ()
+    if require_invite:
+        if not invite_code or not invite_code.strip():
+            raise InvalidInviteCodeError()
+        invite_is_usable = (
+            InviteCode.code_hash == token_digest(invite_code.strip()),
+            InviteCode.used_count < InviteCode.max_uses,
+            or_(InviteCode.expires_at.is_(None), InviteCode.expires_at > now),
+        )
+        if session.exec(select(InviteCode.code_hash).where(*invite_is_usable)).first() is None:
+            raise InvalidInviteCodeError()
 
     normalized = normalize_email(email)
     if session.exec(select(User.id).where(User.email == normalized)).first() is not None:
         raise EmailUnavailableError()
 
-    # Consume one use atomically; a concurrent registration may have taken the last one.
-    # The database evaluates the conditions; Python-side synchronization would compare
-    # SQLite's naive timestamps with the aware ``now``.
-    consumed = session.execute(
-        update(InviteCode)
-        .where(*invite_is_usable)
-        .values(used_count=InviteCode.used_count + 1)
-        .execution_options(synchronize_session=False)
-    )
-    if consumed.rowcount != 1:
-        session.rollback()
-        raise InvalidInviteCodeError()
+    if require_invite:
+        # Consume one use atomically; a concurrent registration may have taken the last one.
+        # The database evaluates the conditions; Python-side synchronization would compare
+        # SQLite's naive timestamps with the aware ``now``.
+        consumed = session.execute(
+            update(InviteCode)
+            .where(*invite_is_usable)
+            .values(used_count=InviteCode.used_count + 1)
+            .execution_options(synchronize_session=False)
+        )
+        if consumed.rowcount != 1:
+            session.rollback()
+            raise InvalidInviteCodeError()
 
     user = User(
         email=normalized,
