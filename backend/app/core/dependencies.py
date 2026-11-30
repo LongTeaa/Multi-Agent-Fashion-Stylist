@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Annotated, Any
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from pydantic import SecretStr
 from sqlmodel import Session
 
@@ -28,7 +28,7 @@ from app.repositories.object_storage import (
     ObjectStorage,
     StorageBuckets,
 )
-from app.schemas.common import ValidationError
+from app.schemas.common import AuthenticationRequiredError, ValidationError
 from app.services.providers import DetectorProtocol, ImageProviderProtocol, VisionProviderProtocol
 from app.services.providers import ContextLLMProviderProtocol, WeatherProviderProtocol, TryOnProviderProtocol
 
@@ -53,9 +53,26 @@ def get_object_storage() -> ObjectStorage:
 
 
 def get_current_user_id(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
 ) -> str:
-    """Extract and validate the authenticated user identity from the request header."""
+    """Return the caller's user id.
+
+    In ``session`` mode the id comes only from a valid sign-in cookie and X-User-Id is
+    ignored. In ``header`` mode (local development and the offline tests) the header is
+    trusted after UUID validation.
+    """
+    settings = get_settings()
+    if settings.auth_mode == "session":
+        from app.services.auth_service import resolve_session
+
+        token = request.cookies.get(settings.session_cookie_name)
+        user_id = resolve_session(session, token=token, now=datetime.now(timezone.utc)) if token else None
+        if user_id is None:
+            raise AuthenticationRequiredError()
+        return user_id
+
     if not x_user_id or not x_user_id.strip():
         raise ValidationError(
             message="Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.",
@@ -411,3 +428,29 @@ def get_feedback_cadence_service(
     from app.services.feedback_cadence_service import FeedbackCadenceService
 
     return FeedbackCadenceService(clock=clock)
+
+
+@lru_cache
+def get_login_rate_limiter() -> Any:
+    """Return the process-wide failed sign-in counter."""
+    from app.services.auth_service import LoginRateLimiter
+
+    settings = get_settings()
+    return LoginRateLimiter(
+        max_per_email=settings.login_max_failures_per_email,
+        max_per_client=settings.login_max_failures_per_client,
+        window_seconds=settings.login_failure_window_seconds,
+    )
+
+
+def require_session_in_session_mode(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> None:
+    """Guard routes that carry no per-user data (preset images, operational metrics).
+
+    In ``session`` mode they need a valid sign-in like every other route; in ``header``
+    mode they stay open so that plain <img> requests keep working during development.
+    """
+    if get_settings().auth_mode == "session":
+        get_current_user_id(request, session)

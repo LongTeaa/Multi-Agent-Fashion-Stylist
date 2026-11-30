@@ -110,3 +110,45 @@ class NotImplementedAppError(AppException):
     status_code: int = 501
     code: str = "NOT_IMPLEMENTED"
     message: str = "Chức năng đang được phát triển trong task tiếp theo."
+
+
+class AuthenticationRequiredError(AppException):
+    status_code: int = 401
+    code: str = "UNAUTHENTICATED"
+    message: str = "Vui lòng đăng nhập để tiếp tục."
+
+
+class InvalidCredentialsError(AppException):
+    status_code: int = 401
+    code: str = "INVALID_CREDENTIALS"
+    message: str = "Email hoặc mật khẩu không đúng."
+
+
+class InvalidInviteCodeError(AppException):
+    status_code: int = 422
+    code: str = "INVALID_INVITE_CODE"
+    message: str = "Mã mời không hợp lệ hoặc đã hết lượt dùng."
+
+
+class EmailUnavailableError(AppException):
+    status_code: int = 409
+    code: str = "EMAIL_UNAVAILABLE"
+    message: str = "Email này không dùng được để đăng ký. Vui lòng dùng email khác."
+
+
+class TooManyLoginAttemptsError(AppException):
+    status_code: int = 429
+    code: str = "TOO_MANY_LOGIN_ATTEMPTS"
+    message: str = "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút."
+
+
+class CrossSiteRequestError(AppException):
+    status_code: int = 403
+    code: str = "CROSS_SITE_REQUEST"
+    message: str = "Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại."
+
+
+class QuotaExceededError(AppException):
+    status_code: int = 429
+    code: str = "QUOTA_EXCEEDED"
+    message: str = "Bạn đã dùng hết lượt cho hôm nay. Vui lòng quay lại vào ngày mai."

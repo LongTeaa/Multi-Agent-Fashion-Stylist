@@ -7,8 +7,8 @@ from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
 from app.core.seed import GOLDEN_USER_ID, GOLDEN_WARDROBE, _new_item
-from app.models.entities import (User, WardrobeItem, MediaAsset, MediaKind, ItemMedia, ItemMediaRole,
-                                OutfitItem, RecommendationRequest, WardrobeRetrievalDocument)
+from app.models.entities import (WardrobeItem, MediaAsset, MediaKind, ItemMedia, ItemMediaRole,
+                                OutfitItem, RecommendationRequest, WardrobeRetrievalDocument, utc_now)
 from app.agents.state import RankedOutfit
 from app.models.entities import OutfitSlotRole
 from app.services.outfit_persistence import persist_outfit_recommendations
@@ -26,8 +26,12 @@ def test_seed_migration_keeps_media_outfits_documents_and_cached_references(
     specs = [GOLDEN_WARDROBE[i] for i in (0, 3, 6)]
     asset_id = str(uuid4())
     with Session(engine) as session:
-        session.add(User(id=GOLDEN_USER_ID))
-        session.flush()
+        # Core insert: the ORM model has columns added after revision 0010.
+        now = utc_now()
+        session.execute(
+            text("INSERT INTO users (id, created_at, updated_at) VALUES (:id, :now, :now)"),
+            {"id": GOLDEN_USER_ID, "now": now},
+        )
         for old, spec in zip(legacy, specs):
             item = _new_item(spec)
             item.id = old

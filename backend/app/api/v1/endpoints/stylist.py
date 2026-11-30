@@ -52,6 +52,8 @@ from app.schemas.stylist import (
 from app.services.providers import ContextLLMProviderProtocol, WeatherProviderProtocol
 from app.services.garment_taxonomy import group_label
 from app.services.recommendation_replay import bind_request, conflict, deliver_response
+from app.services.usage_quota import QuotaMetric, reserve as reserve_quota
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/stylist", tags=["stylist"])
 logger = logging.getLogger(__name__)
@@ -219,6 +221,19 @@ def stylist_chat(
                 user_id, client_session_id, feedback_service))
 
         request_record = bind_request(session, user_id, effective_idempotency_key, payload)
+
+    # A replayed request returned above without provider calls. A new one is metered
+    # only when it can reach a paid LLM (context extraction or explanations).
+    settings = get_settings()
+    if settings.context_provider != "fallback" or settings.enable_llm_explanations:
+        reserve_quota(
+            session.get_bind(),
+            settings,
+            user_id=user_id,
+            metric=QuotaMetric.CHAT,
+            amount=1,
+            now=clock(),
+        )
 
     request_id = effective_idempotency_key or new_uuid()
     initial_state: StylistGraphState = {

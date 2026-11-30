@@ -1,23 +1,26 @@
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api.v1.router import api_router
 from app.core.config import (
     get_settings,
+    validate_auth_configuration,
     validate_image_provider_configuration,
     validate_vision_provider_configuration,
 )
 from app.core.database import get_engine, validate_database_schema_revision
 from app.repositories.object_storage import ObjectNotFoundError, ObjectStorageError
-from app.schemas.common import AppException
+from app.schemas.common import AppException, CrossSiteRequestError
 
 from app.services.cleanup_scheduler import start_cleanup_scheduler, stop_cleanup_scheduler
 
@@ -28,6 +31,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(_: FastAPI):
     """Validate provider configuration, database schema, and manage operational background tasks."""
     settings = get_settings()
+    validate_auth_configuration(settings)
     validate_vision_provider_configuration(settings)
     validate_image_provider_configuration(settings)
     validate_database_schema_revision(get_engine())
@@ -61,6 +65,49 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _request_origin(request: Request) -> str | None:
+    origin = request.headers.get("origin")
+    if origin:
+        return origin.rstrip("/")
+    referer = request.headers.get("referer")
+    if referer:
+        parts = urlsplit(referer)
+        if parts.scheme and parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}"
+    return None
+
+
+@app.middleware("http")
+async def reject_cross_site_writes(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """In session mode, state-changing API requests must come from an allowed origin.
+
+    The session cookie is SameSite=Lax; this check also covers same-site attackers and
+    browsers without SameSite support. Requests without Origin or Referer are refused.
+    """
+    current = get_settings()
+    if (
+        current.auth_mode == "session"
+        and request.method not in _SAFE_METHODS
+        and request.url.path.startswith("/api/")
+    ):
+        allowed = {origin.rstrip("/") for origin in current.cors_origins}
+        allowed.add(str(current.frontend_url).rstrip("/"))
+        if _request_origin(request) not in allowed:
+            error = CrossSiteRequestError()
+            return JSONResponse(
+                status_code=error.status_code,
+                content={
+                    "success": False,
+                    "error": {"code": error.code, "message": error.message, "details": None},
+                },
+            )
+    return await call_next(request)
 
 
 @app.exception_handler(AppException)

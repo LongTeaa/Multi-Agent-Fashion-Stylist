@@ -13,6 +13,10 @@ x-logging: &logging
     max-file: "5"
 
 x-api-environment: &api-environment
+  # Sign-in sessions are mandatory in production; the API refuses to start otherwise.
+  APP_ENV: production
+  AUTH_MODE: session
+  SESSION_COOKIE_SECURE: "true"
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?POSTGRES_USER must be set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB must be set}
   FRONTEND_URL: https://${SITE_DOMAIN:?SITE_DOMAIN must be set}
   CORS_ORIGINS: '["https://${SITE_DOMAIN}"]'

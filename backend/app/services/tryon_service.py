@@ -551,8 +551,13 @@ def create_tryon(
     force_refresh: bool = False,
     timeout_seconds: float = 8,
     performance_clock: Callable[[], float] = monotonic,
+    reserve_provider_call: Callable[[], None] | None = None,
 ) -> TryOnResponseData:
-    """Create either an illustrative lookbook or a personalized 2D virtual try-on render."""
+    """Create either an illustrative lookbook or a personalized 2D virtual try-on render.
+
+    ``reserve_provider_call`` runs immediately before a paid provider call and may raise
+    QuotaExceededError; cached renders and moodboard fallbacks never invoke it.
+    """
     if not outfit_id:
         raise ValidationError(message="Cần chọn một bộ trang phục để mặc thử.")
 
@@ -581,12 +586,15 @@ def create_tryon(
             moodboard_items=moodboard_items,
             started_at=started_at,
             performance_clock=performance_clock,
+            reserve_provider_call=reserve_provider_call,
         )
 
     # ---------------------------------------------------------
     # Mode B: Standard Lookbook / Moodboard (avatar_id not provided)
     # ---------------------------------------------------------
     prompt = build_lookbook_prompt(prompt_items)
+    if provider is not None and reserve_provider_call is not None:
+        reserve_provider_call()
     rendered = render_lookbook_with_fallback(
         provider=provider,
         prompt=prompt,
@@ -827,6 +835,7 @@ def _execute_virtual_tryon(
     moodboard_items: tuple[MoodboardItem, ...],
     started_at: float,
     performance_clock: Callable[[], float],
+    reserve_provider_call: Callable[[], None] | None = None,
 ) -> TryOnResponseData:
     """Execute personalized virtual try-on with avatar, caching, and deterministic fallback."""
 
@@ -961,6 +970,8 @@ def _execute_virtual_tryon(
         )
 
     # 6. Execute try-on: one call for outfit-capable providers, otherwise garment passes
+    if reserve_provider_call is not None:
+        reserve_provider_call()
     try:
         final_image_bytes = _render_garments(
             tryon_provider=tryon_provider,

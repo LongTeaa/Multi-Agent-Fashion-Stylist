@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, UploadFile, status
 from sqlalchemy import update
 from sqlalchemy import Engine
 from sqlmodel import Session
 
+from app.core.config import get_settings
 from app.core.database import get_engine
 from app.core.dependencies import (
     get_current_user_id,
@@ -37,6 +39,7 @@ from app.services.ingestion_service import (
 )
 from app.services.providers import DetectorProtocol, VisionProviderProtocol
 from app.services.upload_validation import MAX_FILE_SIZE_BYTES
+from app.services.usage_quota import QuotaMetric, release as release_quota, reserve as reserve_quota
 
 router = APIRouter(prefix="/ingestions", tags=["ingestion"])
 
@@ -152,16 +155,39 @@ async def upload_ingestion_images(
                 )
         raw_files.append((filename, bytes(total)))
 
-    batch = create_ingestion_batch(
-        session=session,
-        storage=storage,
+    # Each accepted image triggers paid detection and attribute extraction.
+    settings = get_settings()
+    engine = session.get_bind()
+    reserved_at = datetime.now(timezone.utc)
+    reserve_quota(
+        engine,
+        settings,
         user_id=current_user_id,
-        raw_files=raw_files,
-        declared_input_kind=declared_input_kind,
+        metric=QuotaMetric.INGESTION_IMAGE,
+        amount=len(raw_files),
+        now=reserved_at,
     )
+    try:
+        batch = create_ingestion_batch(
+            session=session,
+            storage=storage,
+            user_id=current_user_id,
+            raw_files=raw_files,
+            declared_input_kind=declared_input_kind,
+        )
+    except ValidationError:
+        # Rejected before any provider call: return the allowance.
+        release_quota(
+            engine,
+            settings,
+            user_id=current_user_id,
+            metric=QuotaMetric.INGESTION_IMAGE,
+            amount=len(raw_files),
+            now=reserved_at,
+        )
+        raise
 
     # Trigger async processing background task with injected storage, detector, and engine
-    engine = session.get_bind()
     background_tasks.add_task(
         _run_batch_processing_task,
         batch.id,

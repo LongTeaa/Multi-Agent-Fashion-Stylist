@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import get_settings
 from app.core.database import create_database_engine, get_engine
+from app.core.dependencies import get_login_rate_limiter
 from app.main import app
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -39,9 +40,11 @@ def offline_context_weather(request: pytest.FixtureRequest, monkeypatch: pytest.
         monkeypatch.delenv("GEMINI_API_KEYS", raising=False)
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     get_settings.cache_clear()
+    get_login_rate_limiter.cache_clear()
     _reset_engine_cache()
     yield
     get_settings.cache_clear()
+    get_login_rate_limiter.cache_clear()
     _reset_engine_cache()
 
 

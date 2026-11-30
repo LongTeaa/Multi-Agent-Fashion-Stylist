@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import StrEnum
 from typing import Annotated, TypeVar
 from uuid import uuid4
@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     Enum as SqlEnum,
     ForeignKeyConstraint,
@@ -140,6 +141,8 @@ class User(SQLModel, table=True):
     id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
     email: str | None = Field(default=None, max_length=320, unique=True)
     full_name: str | None = Field(default=None, max_length=200)
+    # Argon2id hash; null for accounts that cannot sign in (header-mode development users).
+    password_hash: str | None = Field(default=None, max_length=255)
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -735,3 +738,62 @@ class OrphanMediaCleanup(SQLModel, table=True):
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
+
+
+class AuthSession(SQLModel, table=True):
+    """A server-side sign-in session. Only the SHA-256 hash of the cookie token is stored."""
+
+    __tablename__ = "auth_sessions"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_auth_sessions_user"),
+        UniqueConstraint("token_hash", name="uq_auth_sessions_token_hash"),
+        Index("ix_auth_sessions_user", "user_id"),
+    )
+
+    id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
+    user_id: str = Field(max_length=36)
+    token_hash: str = Field(min_length=64, max_length=64)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    revoked_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+
+
+class InviteCode(SQLModel, table=True):
+    """A pilot sign-up code, stored as its SHA-256 hash with a use limit."""
+
+    __tablename__ = "invite_codes"
+    __table_args__ = (
+        CheckConstraint("max_uses >= 1", name="ck_invite_codes_max_uses"),
+        CheckConstraint("used_count >= 0 AND used_count <= max_uses", name="ck_invite_codes_used_count"),
+    )
+
+    code_hash: str = Field(primary_key=True, min_length=64, max_length=64)
+    note: str | None = Field(default=None, max_length=200)
+    max_uses: int = Field(ge=1)
+    used_count: int = Field(default=0, ge=0)
+    expires_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+class UsageCounter(SQLModel, table=True):
+    """Units of paid work reserved per day: per user (scope = user id) or for the service (scope = "global")."""
+
+    __tablename__ = "usage_counters"
+    __table_args__ = (CheckConstraint("count >= 0", name="ck_usage_counters_count"),)
+
+    scope: str = Field(primary_key=True, max_length=36)
+    day: date = Field(sa_column=Column(Date, primary_key=True, nullable=False))
+    metric: str = Field(primary_key=True, max_length=30)
+    count: int = Field(default=0, ge=0)

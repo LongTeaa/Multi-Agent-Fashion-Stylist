@@ -30,6 +30,27 @@ class Settings(BaseSettings):
     cleanup_scheduler_enabled: bool = True
     cleanup_interval_seconds: PositiveInt = 3600
 
+    # Identity. "header" trusts X-User-Id and exists for local development and the
+    # offline test suite; "session" requires a sign-in cookie. Production refuses "header".
+    app_env: Literal["development", "production"] = "development"
+    auth_mode: Literal["header", "session"] = "header"
+    session_cookie_name: str = "stylist_session"
+    session_cookie_secure: bool = True
+    session_ttl_hours: PositiveInt = 336
+    login_max_failures_per_email: PositiveInt = 5
+    login_max_failures_per_client: PositiveInt = 20
+    login_failure_window_seconds: PositiveInt = 900
+
+    # Daily allowances for work that calls paid providers. 0 means unlimited, the
+    # development default; .env.production.example carries the pilot values.
+    quota_timezone: str = "Asia/Ho_Chi_Minh"
+    quota_chat_per_user: int = Field(default=0, ge=0)
+    quota_ingestion_images_per_user: int = Field(default=0, ge=0)
+    quota_tryon_per_user: int = Field(default=0, ge=0)
+    quota_chat_global: int = Field(default=0, ge=0)
+    quota_ingestion_images_global: int = Field(default=0, ge=0)
+    quota_tryon_global: int = Field(default=0, ge=0)
+
     vision_provider: Literal["fake", "gemini"] = "fake"
     vision_timeout_seconds: PositiveInt = 30
     ingestion_max_concurrency: int = Field(
@@ -209,6 +230,20 @@ def validate_weather_provider_configuration(settings: Settings) -> None:
         return
     if not settings.weather_api_key or not settings.weather_api_key.get_secret_value().strip():
         raise ValueError("WEATHER_PROVIDER is set to 'openweather' but WEATHER_API_KEY is not configured.")
+
+
+def validate_auth_configuration(settings: Settings) -> None:
+    """Refuse to start a production profile that trusts client-supplied identity."""
+    if settings.app_env == "production" and settings.auth_mode != "session":
+        raise ValueError("APP_ENV=production requires AUTH_MODE=session; X-User-Id identity is for development only.")
+    if settings.app_env == "production" and not settings.session_cookie_secure:
+        raise ValueError("APP_ENV=production requires SESSION_COOKIE_SECURE=true.")
+    try:
+        from zoneinfo import ZoneInfo
+
+        ZoneInfo(settings.quota_timezone)
+    except Exception as err:
+        raise ValueError(f"QUOTA_TIMEZONE '{settings.quota_timezone}' is not a known time zone.") from err
 
 
 def validate_image_provider_configuration(settings: Settings) -> None:

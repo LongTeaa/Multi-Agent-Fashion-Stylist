@@ -1,6 +1,7 @@
 """Persistent data models and canonical database enums."""
 
 from app.models.entities import (
+    AuthSession,
     DetectionStatus,
     FeedbackDeliveredOutfit,
     FeedbackPromptState,
@@ -9,6 +10,7 @@ from app.models.entities import (
     IngestionDetection,
     IngestionStatus,
     InputKind,
+    InviteCode,
     ItemMedia,
     ItemMediaRole,
     MediaAsset,
@@ -22,6 +24,7 @@ from app.models.entities import (
     RatingSource,
     TryOnAvatar,
     TryOnRender,
+    UsageCounter,
     User,
     UserPreference,
     VALID_FUNCTIONAL_FLAGS,
@@ -33,6 +36,7 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "AuthSession",
     "DetectionStatus",
     "FeedbackDeliveredOutfit",
     "FeedbackPromptState",
@@ -41,6 +45,7 @@ __all__ = [
     "IngestionDetection",
     "IngestionStatus",
     "InputKind",
+    "InviteCode",
     "ItemMedia",
     "ItemMediaRole",
     "MediaAsset",
@@ -54,6 +59,7 @@ __all__ = [
     "RatingSource",
     "TryOnAvatar",
     "TryOnRender",
+    "UsageCounter",
     "User",
     "UserPreference",
     "VALID_FUNCTIONAL_FLAGS",

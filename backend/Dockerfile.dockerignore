@@ -7,5 +7,7 @@
 !backend/app/
 !backend/models/fashion_clip_features.npy
 !scripts/download_yolo_world_model.py
+!backend/scripts/create_invite_code.py
+!backend/scripts/set_user_credentials.py
 **/__pycache__
 **/*.pyc

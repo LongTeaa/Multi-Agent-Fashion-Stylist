@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
@@ -13,11 +14,13 @@ from app.core.dependencies import (
     get_image_provider,
     get_object_storage,
     get_tryon_provider,
+    require_session_in_session_mode,
 )
 from app.repositories.object_storage import ObjectStorage
 from app.schemas.common import ErrorResponse, SuccessResponse, ValidationError
 from app.schemas.tryons import TryOnAvatarResponse, TryOnRequest, TryOnResponseData
 from app.services.providers import DetectorProtocol, ImageProviderProtocol, TryOnProviderProtocol
+from app.services.usage_quota import QuotaMetric, reserve as reserve_quota
 from app.services.tryon_service import (
     create_tryon,
     create_user_avatar,
@@ -102,6 +105,7 @@ def remove_user_avatar(
 @router.get(
     "/presets/{preset_gender}",
     summary="Truy xuất ảnh người mẫu chuẩn theo giới tính",
+    dependencies=[Depends(require_session_in_session_mode)],
 )
 def get_preset_model_image(preset_gender: str) -> Response:
     image_bytes = get_preset_avatar_bytes(preset_gender)
@@ -146,6 +150,14 @@ def generate_tryon(
         force_refresh=payload.force_refresh,
         tryon_bucket=settings.minio_bucket_tryon,
         timeout_seconds=float(settings.image_timeout_seconds),
+        reserve_provider_call=lambda: reserve_quota(
+            session.get_bind(),
+            settings,
+            user_id=user_id,
+            metric=QuotaMetric.TRYON,
+            amount=1,
+            now=datetime.now(timezone.utc),
+        ),
     )
     return SuccessResponse(data=data)
 
