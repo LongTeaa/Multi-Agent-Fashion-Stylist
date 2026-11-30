@@ -103,7 +103,7 @@ python backend/scripts/evaluate_live_ingestion.py --score data/fixtures/live_ing
   - interactive API docs disabled or protected;
   - security headers set by the reverse proxy;
   - logs that contain no secrets, raw images, or user query text beyond what debugging requires.
-- [ ] Add a backup script for the PostgreSQL database (`pg_dump` custom format) and object storage. Restore it into a clean environment once, and record the result.
+- [x] Add a backup script for the PostgreSQL database (`pg_dump` custom format) and object storage. Restore it into a clean environment once, and record the result. Done 2026-11-30: `deploy/backup.sh`, `deploy/restore.sh` and `backend/scripts/media_backup.py`; rehearsal recorded in `../archive/reports/BACKUP_RESTORE_REHEARSAL_2026-11-30.md`. Repeat the restore on the VPS after the first deployment.
 - [ ] Add a short Vietnamese privacy notice in the app: what is stored (wardrobe photos, avatar photos, ratings), which external providers receive images, and how to delete items and avatars.
 - [ ] Deploy, then run the golden scenario manually on the public URL with two pilot accounts, including a cross-account access attempt. Record it in `docs/archive/reports/DEPLOYMENT_SMOKE_<date>.md` with screenshots and measured p95 chat latency.
 
