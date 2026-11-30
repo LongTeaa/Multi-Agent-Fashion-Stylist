@@ -28,6 +28,9 @@ users
   |-- feedback_prompt_state
   |-- feedback_suppressed_sessions
   |-- feedback_delivered_outfits
+  |-- auth_sessions
+invite_codes            (no owner; consumed at registration)
+usage_counters          (scope = user id or "global")
 ```
 
 ## 3. Tables
@@ -38,8 +41,9 @@ users
 | Field | Type/constraint |
 | :--- | :--- |
 | `id` | Primary-key UUID string |
-| `email` | Unique; MAY be nullable for a local demonstration |
+| `email` | Unique, stored in lower case; null for header-mode development users |
 | `full_name` | Nullable string |
+| `password_hash` | Nullable Argon2id hash (up to 255 characters); an account without one cannot sign in |
 | `created_at`, `updated_at` | UTC datetime |
 
 ### 3.2 `user_preferences`
@@ -220,6 +224,38 @@ rows whose `avatar_id` matches, and soft-deletes the media assets of the avatar 
 those renders. Their storage objects are recorded in `orphan_media_cleanups` in the
 same transaction, then deleted; a manifest is removed only after its object is gone.
 
+### 3.18 `auth_sessions`
+
+| Field | Type/constraint |
+| :--- | :--- |
+| `id` | Primary-key UUID string |
+| `user_id` | Foreign key to `users.id`; indexed |
+| `token_hash` | Unique SHA-256 hex digest (64 characters) of the cookie token; the token itself is never stored |
+| `created_at`, `expires_at` | UTC datetime; a session is valid only before `expires_at` |
+| `revoked_at` | Nullable UTC datetime set on sign-out or credential reset |
+
+### 3.19 `invite_codes`
+
+| Field | Type/constraint |
+| :--- | :--- |
+| `code_hash` | Primary key; SHA-256 hex digest of the code given to a pilot participant |
+| `note` | Nullable label, up to 200 characters |
+| `max_uses` | Integer, at least 1 |
+| `used_count` | Integer, `0 <= used_count <= max_uses`; incremented atomically by a successful registration |
+| `expires_at` | Nullable UTC datetime |
+| `created_at` | UTC datetime |
+
+Codes are created by the operator with `backend/scripts/create_invite_code.py`, which prints the code once.
+
+### 3.20 `usage_counters`
+
+| Field | Type/constraint |
+| :--- | :--- |
+| `scope`, `day`, `metric` | Composite primary key. `scope` is a user id or `global`; `day` is the `QUOTA_TIMEZONE` calendar date; `metric` is `chat`, `ingestion_image` or `tryon` |
+| `count` | Integer, at least 0 |
+
+A reservation increments the user and global rows in one transaction with a conditional upsert (`ON CONFLICT ... DO UPDATE ... WHERE count + n <= limit`), so concurrent requests cannot exceed a limit. Rows are not linked to `users` by a foreign key because of the `global` scope.
+
 ## 4. Relational Invariants
 
 - **INVARIANT:** An outfit and every wardrobe item within it have the same `user_id`.
@@ -229,6 +265,7 @@ same transaction, then deleted; a manifest is removed only after its object is g
 - **INVARIANT:** Every item used in a recommendation is active at recommendation time.
 - **INVARIANT:** Object ownership is checked through `media_assets.user_id` before URL signing or streaming.
 - **INVARIANT:** An accepted ingestion detection can create at most one wardrobe item.
+- **INVARIANT:** No session token, invite code, or password is stored in recoverable form.
 
 ## 5. Golden Seed Fixture
 

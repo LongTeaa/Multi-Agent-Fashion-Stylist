@@ -4,7 +4,7 @@
 
 - Base path MUST be `/api/v1`.
 - Payloads MUST use JSON except multipart upload operations.
-- The local MVP MUST accept `X-User-Id`; every private operation MUST validate ownership.
+- Identity depends on `AUTH_MODE` (section 1.1). Every private operation MUST validate ownership against the resolved user.
 - The client MAY supply `X-Client-Session-Id` header (e.g. UUID stored in `sessionStorage`) or provide `client_session_id` in request payloads to track session-scoped suppression of proactive feedback prompts.
 - All session identifiers (in header or body) MUST be valid UUID v4 strings.
 - If both the `X-Client-Session-Id` header and `client_session_id` body field are present in the same request, they MUST be identical; any conflict MUST return HTTP 422 `VALIDATION_ERROR`.
@@ -21,6 +21,40 @@
 ```json
 {"success": false, "error": {"code": "ERROR_CODE", "message": "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.", "details": null}}
 ```
+
+### 1.1 Identity, Sessions and Daily Quotas
+
+- `AUTH_MODE=session` (required when `APP_ENV=production`; the API refuses to start otherwise): the user is resolved only from the `stylist_session` cookie set by sign-in. `X-User-Id` is ignored. Every operation except `POST /auth/register`, `POST /auth/login`, `POST /auth/logout` and `GET /health` returns `401 UNAUTHENTICATED` without a valid session, including the preset images and operational metrics in section 9.2.
+- `AUTH_MODE=header` (local development and the offline test suite): the client sends `X-User-Id` with a UUID; the API trusts it after validation. The frontend build option `NEXT_PUBLIC_AUTH_MODE` MUST match.
+- The session cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, valid for `SESSION_TTL_HOURS` (default 336). The server stores only the SHA-256 hash of the random token; sign-out revokes it.
+- In session mode, a `POST`, `PUT`, `PATCH` or `DELETE` under `/api/` MUST carry an `Origin` (or, without it, a `Referer`) equal to `FRONTEND_URL` or one of `CORS_ORIGINS`; otherwise `403 CROSS_SITE_REQUEST`.
+- Daily quotas apply in both modes. Each metered request reserves its allowance before any paid provider call; an exhausted per-user or service-wide allowance returns `429 QUOTA_EXCEEDED` with `details` `{metric, scope: "user" | "global", limit, resets_at}` and makes no provider call. A day is the `QUOTA_TIMEZONE` calendar day; a limit of `0` means unlimited.
+
+| Metric | Counted when | Units |
+| :--- | :--- | :--- |
+| `chat` | `POST /stylist/chat` that is not an idempotent replay, while `CONTEXT_PROVIDER` is not `fallback` or LLM explanations are enabled | 1 per request |
+| `ingestion_image` | `POST /ingestions`; returned if the batch is rejected as invalid before processing | 1 per image |
+| `tryon` | `POST /tryons` immediately before a try-on or lookbook provider call; cache hits and moodboard fallbacks are free | 1 per render |
+
+### 1.2 `POST /auth/register`
+
+Body: `email` (3–320 characters), `password` (8–128 characters), `invite_code`, optional `full_name` (up to 200). Returns `201` with the account and sets the session cookie. Emails are stored in lower case. The invite code is checked first: an unknown, exhausted or expired code returns `422 INVALID_INVITE_CODE` and uses nothing; an email already registered then returns `409 EMAIL_UNAVAILABLE` without consuming the code. A password outside the length range returns `422 VALIDATION_ERROR`.
+
+```json
+{"user_id": "uuid", "email": "lan@example.com", "full_name": "Lan", "auth_mode": "session"}
+```
+
+### 1.3 `POST /auth/login`
+
+Body: `email`, `password`. Returns `200` with the account and sets the session cookie. An unknown email and a wrong password return the same `401 INVALID_CREDENTIALS` body. Five failures for one email, or twenty from one client address, within fifteen minutes return `429 TOO_MANY_LOGIN_ATTEMPTS` until the window passes; a successful sign-in clears the email's count.
+
+### 1.4 `POST /auth/logout`
+
+Revokes the current session if there is one and clears the cookie. Always returns `200` with `{"signed_out": true}`.
+
+### 1.5 `GET /auth/me`
+
+Returns the account of the current session (same shape as 1.2). In header mode it returns the `X-User-Id` user, with `email` and `full_name` null when the account has no stored row.
 
 ## 2. Ingestion API
 
@@ -502,12 +536,12 @@ Deleting an avatar MUST also remove every try-on render made from it: afterwards
 
 The operation MUST verify ownership, then redirect to a short-lived signed URL or stream the asset. A client MUST NOT supply a raw object key.
 When streaming through this endpoint, browser clients MUST fetch the bytes with
-`X-User-Id` and use a local blob URL for an image element; the image element's
-ordinary URL request cannot attach this header.
+their identity (the session cookie, or `X-User-Id` in header mode) and use a
+local blob URL for an image element.
 
 ### 9.2 Public and operational endpoints
 
-These operations do not read `X-User-Id`:
+These operations carry no per-user data and do not read `X-User-Id`. In session mode the first two still require a valid session; Caddy also answers `/api/v1/system/*` with 404 in production:
 
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
@@ -537,6 +571,13 @@ All `message` values below are normative user-facing Vietnamese copy.
 | `BATCH_ALREADY_CONFIRMED` | 400 | `Không thể hủy lượt tải lên đã được xác nhận vào tủ đồ.` |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | `Mã yêu cầu đã dùng cho nội dung khác. Vui lòng gửi yêu cầu mới.` |
 | `INGESTION_UPLOAD_FAILED` | 500 | `Không thể xử lý yêu cầu tải ảnh lên. Vui lòng thử lại sau.` |
+| `UNAUTHENTICATED` | 401 | `Vui lòng đăng nhập để tiếp tục.` |
+| `INVALID_CREDENTIALS` | 401 | `Email hoặc mật khẩu không đúng.` |
+| `INVALID_INVITE_CODE` | 422 | `Mã mời không hợp lệ hoặc đã hết lượt dùng.` |
+| `EMAIL_UNAVAILABLE` | 409 | `Email này không dùng được để đăng ký. Vui lòng dùng email khác.` |
+| `TOO_MANY_LOGIN_ATTEMPTS` | 429 | `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút.` |
+| `CROSS_SITE_REQUEST` | 403 | `Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.` |
+| `QUOTA_EXCEEDED` | 429 | Per user: `Bạn đã dùng hết lượt cho hôm nay. Vui lòng quay lại vào ngày mai.` Service-wide: `Hệ thống đã đạt giới hạn sử dụng trong hôm nay. Vui lòng quay lại vào ngày mai.` |
 
 Application-wide exception handlers (`backend/app/main.py`) map infrastructure failures to these codes:
 
@@ -553,4 +594,6 @@ Application-wide exception handlers (`backend/app/main.py`) map infrastructure f
 - **INVARIANT:** OpenAPI generated from code matches every endpoint and response field in this contract.
 - **INVARIANT:** A successful stylist response returns persisted, user-owned outfit IDs only.
 - **INVARIANT:** Every private endpoint uses the same resolved user identity for database and media ownership checks.
+- **INVARIANT:** In session mode a request can act only as the account of its valid session; `X-User-Id` never changes the resolved user.
+- **INVARIANT:** A request rejected with `QUOTA_EXCEEDED` makes no paid provider call.
 - **INVARIANT:** Idempotent endpoints remain idempotent under client retries.

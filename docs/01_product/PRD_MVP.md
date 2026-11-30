@@ -24,13 +24,14 @@ Users spend unnecessary time choosing outfits, forget garments they already own,
 - Wear history, anti-repetition, and saved outfits.
 - Private object storage through MinIO, with a local adapter for automated tests and offline demonstrations.
 - Illustrative lookbook generation and 2D virtual try-on on a preset model or a consented user avatar, with a deterministic moodboard fallback.
+- For the public pilot (added 2026-11-30): invite-only accounts with email and password, server-side sign-in sessions, and daily per-user and service-wide quotas on work that calls paid providers (`../05_api/API_CONTRACT.md` section 1.1).
 
 ### 3.2 Out of Scope
 
 - Shopping, affiliate links, and e-commerce marketplace integration.
 - Body analysis or inference of sensitive personal attributes.
 - Claims of exact garment fit, size, drape, or body-shape simulation.
-- Unbounded or autonomous agent routing, production-grade authentication, and 3D avatars. The bounded feedback loops defined in `../02_architecture/MULTI_AGENT_SPEC.md` (targeted relaxation up to 2 rounds, one Critic reroute) are in scope.
+- Unbounded or autonomous agent routing, third-party sign-in, password reset by email, open self-registration, and 3D avatars. The bounded feedback loops defined in `../02_architecture/MULTI_AGENT_SPEC.md` (targeted relaxation up to 2 rounds, one Critic reroute) are in scope.
 
 ## 4. Primary User Flows
 

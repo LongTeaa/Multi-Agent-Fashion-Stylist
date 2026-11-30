@@ -99,6 +99,8 @@ The complete, placeholder-only variable list is `.env.example` at the repository
 | Timeouts and limits | `*_TIMEOUT_SECONDS`, `INGESTION_MAX_CONCURRENCY`, `GEMINI_KEY_COOLDOWN_SECONDS` |
 | Credentials | `GEMINI_API_KEY`, `GEMINI_API_KEYS`, `WEATHER_API_KEY`, `HF_TOKEN`, `FAL_KEY` |
 | Object storage | `OBJECT_STORAGE_BACKEND`, `MINIO_*`, `SIGNED_URL_TTL_SECONDS` |
+| Identity | `APP_ENV`, `AUTH_MODE`, `SESSION_*`, `LOGIN_*` |
+| Daily quotas | `QUOTA_TIMEZONE`, `QUOTA_*_PER_USER`, `QUOTA_*_GLOBAL` |
 
 Defaults MUST keep every external provider fake or disabled, so that a fresh checkout runs without credentials.
 
@@ -117,6 +119,7 @@ migrate: one-shot `alembic upgrade head` before the API starts
 
 - The browser uses one origin. The frontend image is built with an empty `NEXT_PUBLIC_API_URL`, so it calls `/api` on its own domain; private media requests carry same-origin credentials.
 - Only Caddy publishes ports. PostgreSQL, MinIO, the API and the frontend are reachable only on the internal Compose network. Caddy answers `/api/v1/system/*` with 404.
+- Identity: the production profile (`APP_ENV=production`) runs with `AUTH_MODE=session` and refuses to start otherwise. The API resolves the user from a server-side session cookie and rejects state-changing requests from other origins; the frontend image is built with `NEXT_PUBLIC_AUTH_MODE=session` and shows sign-in and invite-code registration pages. Work that calls paid providers is metered against daily per-user and service-wide quotas before the call.
 - The API MUST run as a single process: ingestion runs as an in-process background task and the cleanup scheduler runs inside the API.
 - Named volumes hold the database, object storage, the detector model and Caddy's certificates. Images run as non-root users, and the backend image installs dependencies pinned by `backend/constraints.txt`.
 
@@ -138,3 +141,4 @@ migrate: one-shot `alembic upgrade head` before the API starts
 - **INVARIANT:** Agents access the database only through the `Session` passed into the graph, and only the Coordinator persists data.
 - **INVARIANT:** Heavy try-on work is isolated from the recommendation request.
 - **INVARIANT:** Storage and database ownership checks use the same authenticated user identity.
+- **INVARIANT:** In session mode the user identity comes only from a valid server-side session, never from a client-supplied header.

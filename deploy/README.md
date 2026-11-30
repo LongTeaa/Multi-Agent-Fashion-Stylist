@@ -13,7 +13,7 @@
 
 The browser talks to one origin. Caddy sends `/api/*` to the API, answers `/api/v1/system/*` with 404, and sends everything else to the frontend.
 
-> **Do not open the site to the public yet.** The API still identifies users by the `X-User-Id` header that the browser generates (`PRE_DEPLOYMENT_REVIEW_2026-11-27.md`, P0). Session sign-in and daily quotas in Phase 2 of `docs/07_implementation/ROADMAP.md` must ship first. Until then, rehearse with `SITE_DOMAIN=localhost` or keep the domain private.
+The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in with an email and password, and new accounts need an invite code. Daily quotas from `.env.production` cap paid provider work per person and for the whole service. Before inviting the pilot group, set up and test the backups (Phase 2 of `docs/07_implementation/ROADMAP.md`).
 
 ## First start
 
@@ -42,6 +42,22 @@ The browser talks to one origin. Caddy sends `/api/*` to the API, answers `/api/
    ```
 
    Without the file the Gemini detector runs with no fallback; the API logs a warning.
+
+## Accounts
+
+Create an invite code (printed once; only its hash is stored):
+
+```sh
+docker compose --env-file .env.production -f compose.prod.yaml exec api \
+  python scripts/create_invite_code.py --max-uses 10 --days 30 --note "pilot group"
+```
+
+Give an existing account, such as a demo wardrobe owner, an email and password. The password is read from the terminal and the account's sessions are revoked:
+
+```sh
+docker compose --env-file .env.production -f compose.prod.yaml exec api \
+  python scripts/set_user_credentials.py --user-id <uuid> --email demo@example.com
+```
 
 ## Routine operations
 
