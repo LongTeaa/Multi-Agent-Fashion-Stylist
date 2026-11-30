@@ -24,7 +24,7 @@ Users spend unnecessary time choosing outfits, forget garments they already own,
 - Wear history, anti-repetition, and saved outfits.
 - Private object storage through MinIO, with a local adapter for automated tests and offline demonstrations.
 - Illustrative lookbook generation and 2D virtual try-on on a preset model or a consented user avatar, with a deterministic moodboard fallback.
-- For the public pilot (added 2026-11-30): invite-only accounts with email and password, server-side sign-in sessions, and daily per-user and service-wide quotas on work that calls paid providers (`../05_api/API_CONTRACT.md` section 1.1).
+- For the public pilot (added 2026-11-30): a Vietnamese privacy notice at `/privacy` (stored data, receiving services, deletion, backups, thesis use), invite-only accounts with email and password, server-side sign-in sessions, and daily per-user and service-wide quotas on work that calls paid providers (`../05_api/API_CONTRACT.md` section 1.1).
 
 ### 3.2 Out of Scope
 

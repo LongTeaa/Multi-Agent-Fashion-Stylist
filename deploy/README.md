@@ -43,6 +43,10 @@ The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in
 
    Without the file the Gemini detector runs with no fallback; the API logs a warning.
 
+## Privacy notice
+
+The public page `/privacy` (`frontend/src/app/privacy/page.tsx`) names the services that receive data (Google Gemini, fal.ai FLUX VTO, Open-Meteo) and the 14-archive backup retention. Update it, and rebuild the `web` image, whenever `VISION_PROVIDER`, `CONTEXT_PROVIDER`, `TRYON_PROVIDER`, `WEATHER_PROVIDER` or `BACKUP_KEEP` changes.
+
 ## Accounts
 
 Create an invite code (printed once; only its hash is stored):
