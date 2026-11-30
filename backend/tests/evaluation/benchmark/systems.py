@@ -1,7 +1,7 @@
 """System adapters (Random, Rule-DAG, Single-Prompt LLM, Multi-Agent Full & Ablations) and DB seeding."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import copy
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -495,6 +495,17 @@ def seed_case_user(
     return raw_to_db
 
 
+def _in_fixture_order(items: Sequence[WardrobeItem], db_to_raw: dict[str, str]) -> list[WardrobeItem]:
+    """Order items as the case fixture lists them.
+
+    An unordered SELECT returns insertion order on SQLite but not on PostgreSQL. B0's
+    seeded random choice and B2's prompt (and therefore its LLM cache key) must not
+    depend on the database engine.
+    """
+    position = {db_id: index for index, db_id in enumerate(db_to_raw)}
+    return sorted(items, key=lambda item: (position.get(item.id, len(position)), item.id))
+
+
 def _serialize_slot_dict(item: OutfitItemSlot, db_to_raw: dict[str, str]) -> dict[str, Any]:
     return {
         "item_id": item.item_id,
@@ -586,6 +597,7 @@ def run_random_valid_baseline(
             WardrobeItem.deleted_at.is_(None),
         )
     ).all()
+    items = _in_fixture_order(items, db_to_raw)
 
     if not items:
         return {
@@ -744,6 +756,7 @@ def run_single_prompt_gemini_baseline(
             WardrobeItem.deleted_at.is_(None),
         )
     ).all()
+    items = _in_fixture_order(items, db_to_raw)
 
     if not items:
         return {
