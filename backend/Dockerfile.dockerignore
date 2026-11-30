@@ -1,0 +1,11 @@
+# Build context is the repository root; only these paths are sent for the API image.
+*
+!backend/pyproject.toml
+!backend/constraints.txt
+!backend/alembic.ini
+!backend/migrations/
+!backend/app/
+!backend/models/fashion_clip_features.npy
+!scripts/download_yolo_world_model.py
+**/__pycache__
+**/*.pyc
