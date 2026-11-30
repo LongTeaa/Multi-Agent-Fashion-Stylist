@@ -41,11 +41,17 @@ def _enable_sqlite_foreign_keys(
 
 
 def create_database_engine(database_url: str, *, echo: bool = False) -> Engine:
-    """Create an engine that enforces SQLite foreign-key constraints."""
+    """Create an engine for PostgreSQL (deployment) or SQLite (tests and offline tools).
+
+    SQLite connections enforce foreign keys. PostgreSQL connections are checked before
+    use, so a database restart does not surface as a failed request.
+    """
 
     canonical_url = resolve_sqlite_url(database_url)
-    connect_args = {"check_same_thread": False} if canonical_url.startswith("sqlite") else {}
-    engine = create_engine(canonical_url, echo=echo, connect_args=connect_args)
+    if canonical_url.startswith("sqlite"):
+        engine = create_engine(canonical_url, echo=echo, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(canonical_url, echo=echo, pool_pre_ping=True)
 
     if engine.dialect.name == "sqlite":
         event.listen(engine, "connect", _enable_sqlite_foreign_keys)

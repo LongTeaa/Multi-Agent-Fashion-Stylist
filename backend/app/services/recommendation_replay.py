@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 
 from sqlalchemy import update
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlmodel import Session, select
 
 from app.models.entities import RecommendationRequest, User, Rating, FeedbackSuppressedSession, utc_now
@@ -22,6 +22,7 @@ def bind_request(session: Session, user_id: str, key: str, payload: StylistChatR
         return None
     fingerprint = sha256(json.dumps({"query": payload.query, "location": payload.location},
                                     sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    insert = postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
     session.execute(insert(RecommendationRequest).values(user_id=user_id, request_id=key,
         fingerprint=fingerprint, created_at=utc_now()).on_conflict_do_nothing())
     session.commit()

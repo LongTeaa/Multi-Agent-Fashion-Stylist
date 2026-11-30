@@ -22,9 +22,10 @@ def upgrade() -> None:
         sa.Column("user_id", sqlmodel.sql.sqltypes.AutoString(length=36), nullable=False),
         sa.Column("media_asset_id", sqlmodel.sql.sqltypes.AutoString(length=36), nullable=True),
         sa.Column("name", sqlmodel.sql.sqltypes.AutoString(length=100), nullable=False, server_default="Ảnh của tôi"),
-        sa.Column("is_preset", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        # sa.false() renders 0 on SQLite and false on PostgreSQL, which rejects 0.
+        sa.Column("is_preset", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("preset_gender", sqlmodel.sql.sqltypes.AutoString(length=20), nullable=True),
-        sa.Column("is_default", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column("is_default", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("consent_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),

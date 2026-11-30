@@ -2,7 +2,7 @@
 
 ## 1. Decision
 
-Image bytes MUST NOT be stored as SQLite BLOBs. The backend MUST use an `ObjectStorage` interface with these adapters:
+Image bytes MUST NOT be stored as database BLOBs. The backend MUST use an `ObjectStorage` interface with these adapters:
 
 - `MinioObjectStorage`: default for local development and production-like demonstrations.
 - `LocalObjectStorage`: allowed for automated tests and minimal offline demonstrations.

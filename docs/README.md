@@ -70,6 +70,6 @@ docs/
 - Outfit ranking MUST follow the 3-tier model in `03_domain/FASHION_KNOWLEDGE_BASE.md` and MUST be deterministic. An LLM extracts context and writes explanations only.
 - Feedback MUST use a 1–5 rating only and SHOULD be requested after every 5–10 eligible outfits, according to the cadence policy.
 - Retrieval MUST use metadata filtering as the baseline. Full-text or semantic ranking is an optional measured enhancement.
-- SQLite is the relational database. MinIO is the default image object store; a local-filesystem adapter MAY be used for tests or offline demonstrations.
+- PostgreSQL is the relational database; SQLite is supported for the offline test suite and evaluation tools. MinIO is the default image object store; a local-filesystem adapter MAY be used for tests or offline demonstrations.
 - An upload MAY contain one item, multiple items, or a worn outfit. The system MUST classify the input and require user confirmation before persistence.
 - Try-on output is an illustrative lookbook or a 2D virtual try-on image, with a moodboard fallback. These outputs MUST NOT claim body-fit accuracy.

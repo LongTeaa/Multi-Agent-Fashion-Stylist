@@ -2,7 +2,7 @@
 
 ## 1. Architecture Decision
 
-The application is a monorepo containing a Next.js frontend, a FastAPI backend, a five-node LangGraph workflow with bounded feedback loops, SQLite, and private object storage. External AI and weather providers MUST be accessed through service interfaces so that implementations can be replaced and tested independently.
+The application is a monorepo containing a Next.js frontend, a FastAPI backend, a five-node LangGraph workflow with bounded feedback loops, PostgreSQL, and private object storage. External AI and weather providers MUST be accessed through service interfaces so that implementations can be replaced and tested independently.
 
 Orchestration MUST keep the five-node graph defined in `MULTI_AGENT_SPEC.md` (`context`, `wardrobe`, `fashion`, `personalization`, `coordinator`) with bounded conditional feedback edges (`fashion <-> wardrobe` targeted relaxation up to 2 rounds and `coordinator critic -> fashion` critique reroute up to 1 round). The Coordinator validates grounding, executes final persistence once, and synthesizes the response; open-ended or unbounded dynamic routing remains outside scope.
 
@@ -17,7 +17,7 @@ FastAPI REST API
     |-- Stylist LangGraph workflow
     |-- Try-on service -------------- Try-on (VTON) provider, Image provider, moodboard
     |-- ObjectStorage --------------- MinIO / local adapter
-    |-- SQLModel -------------------- SQLite
+    |-- SQLModel -------------------- PostgreSQL (SQLite for tests and offline tools)
 ```
 
 ChromaDB MUST NOT be a default MVP dependency. A semantic index MAY be introduced only when the retrieval benchmark in `../03_domain/INGESTION_AND_RETRIEVAL_SPEC.md` demonstrates a measurable need.
@@ -29,7 +29,7 @@ ChromaDB MUST NOT be a default MVP dependency. A semantic index MAY be introduce
 | Frontend | Next.js App Router, TypeScript strict mode, Tailwind CSS |
 | Backend | Python 3.11+, FastAPI, Pydantic v2, SQLModel |
 | Workflow | LangGraph five-node state graph with bounded feedback loops (`MULTI_AGENT_SPEC.md`) |
-| Relational database | SQLite for development/MVP; migration path to PostgreSQL |
+| Relational database | PostgreSQL 16 for the application and deployment (owner decision 2026-11-30). SQLite remains supported for the default offline test suite, the isolated evaluation runners, and the browser end-to-end fixture. One Alembic migration chain serves both. |
 | Object storage | MinIO; local-filesystem adapter for tests/offline demonstrations |
 | Item detection | `DETECTOR_BACKEND`: `auto` (follows `VISION_PROVIDER`), `fake`, `gemini`, or `yolo_world` (local ONNX model); `DETECTOR_FALLBACK_BACKEND=yolo_world` adds YOLO-World as a fallback when the Gemini detector fails |
 | Vision and LLM | Provider abstraction (`fake` or `gemini`; context also `fallback` rules); model identifiers and an optional Vision fallback model from environment settings; multiple Gemini keys MAY be rotated |
@@ -55,7 +55,7 @@ Try-on is a separate on-demand API operation that accepts a persisted `outfit_id
 
 ## 5. Data Boundaries
 
-- SQLite MUST store entities, relationships, ratings, and wear history.
+- The relational database (PostgreSQL; SQLite in tests and offline tools) MUST store entities, relationships, ratings, and wear history.
 - Object storage (MinIO, or the local-filesystem adapter) MUST store original uploads, item crops, thumbnails, avatars, try-on renders, generated lookbooks, and moodboards.
 - The API MUST NOT expose raw object keys. It MUST return a short-lived signed URL or an authenticated media-proxy URL.
 - LLM calls SHOULD receive only the minimum data required for the active operation.

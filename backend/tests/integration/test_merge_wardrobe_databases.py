@@ -1,3 +1,4 @@
+import pytest
 import sqlite3
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from app.models.entities import (
     new_uuid,
 )
 from scripts.merge_wardrobe_databases import merge_wardrobe_databases
+
+pytestmark = pytest.mark.sqlite_only(reason="the merge tool reads and writes SQLite files")
 
 
 def test_merge_preserves_wardrobe_media_and_is_repeatable(

@@ -9,6 +9,10 @@ EXPECTED_ENV_KEYS = {
     "INGESTION_MAX_CONCURRENCY",
     "VISION_FALLBACK_MODEL",
     "DATABASE_URL",
+    # Read by compose.yaml for the PostgreSQL service, not by Settings.
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
     "FRONTEND_URL",
     "VISION_PROVIDER",
     "VISION_TIMEOUT_SECONDS",

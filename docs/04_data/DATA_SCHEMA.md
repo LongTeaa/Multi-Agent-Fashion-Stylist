@@ -4,10 +4,12 @@
 
 Inventory display groups are derived from category and subtype through the shared garment catalog. `item_group`, `display_name_vi`, and `group_label_vi` are response projections, not persisted columns. Pants and skirts retain the `bottom` composition role; shoes and sandals retain `footwear`. Existing custom/legacy subtype values are preserved; no migration is required for the catalog.
 
-- SQLite MUST store relational metadata and relationships. Image bytes MUST reside in ObjectStorage.
+- PostgreSQL MUST store relational metadata and relationships for the application. The same Alembic migrations MUST also run on SQLite, which the offline test suite and evaluation tools use. Image bytes MUST reside in ObjectStorage.
 - Entity identifiers MUST use UUID strings.
 - Timestamps MUST be stored in UTC.
-- JSON columns SHOULD contain only small bounded structures. PostgreSQL migration requires an explicit migration script; changing the connection string alone is insufficient.
+- JSON columns SHOULD contain only small bounded structures.
+- String lengths are enforced by PostgreSQL but not by SQLite, so every API field stored in a bounded column MUST be validated to that bound before persistence.
+- A PostgreSQL database is created empty at the Alembic head. Existing SQLite data is moved with `backend/scripts/copy_database.py`, which requires both databases at the head and an empty target; changing the connection string alone does not move data. Data migrations that rewrite legacy rows (revision `0011`) apply only to SQLite databases created before PostgreSQL support.
 - API/domain code MUST validate canonical enums defined by the executable schema source of truth.
 
 ## 2. Entity Overview

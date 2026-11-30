@@ -27,6 +27,17 @@ def _rewrite(value: object, mapping: dict[str, str], field: str = "") -> object:
 
 def _migrate(mapping: dict[str, str]) -> None:
     connection = op.get_bind()
+    if connection.dialect.name != "sqlite":
+        # Only SQLite databases predate this revision. Other databases are created at the
+        # head and filled by scripts/copy_database.py, so legacy identifiers cannot exist.
+        legacy = connection.execute(
+            sa.text("SELECT id FROM wardrobe_items WHERE user_id=:owner AND id IN :ids").bindparams(
+                sa.bindparam("ids", expanding=True)),
+            {"owner": OWNER, "ids": list(mapping)},
+        ).first()
+        if legacy:
+            raise RuntimeError("Legacy seed identifiers found; migrate them on SQLite before copying")
+        return
     # pysqlite can have a SQLAlchemy transaction without a real SQLite BEGIN
     # after schema/version reads. Deferral must live inside the data transaction.
     if not connection.connection.driver_connection.in_transaction:

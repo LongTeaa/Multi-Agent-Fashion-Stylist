@@ -97,8 +97,10 @@ def test_migration_creates_all_mvp_tables_and_indexes(
     inspector = inspect(engine)
 
     assert ENTITY_TABLES <= set(inspector.get_table_names())
-    with engine.connect() as connection:
-        assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+    if engine.dialect.name == "sqlite":
+        # PostgreSQL always enforces foreign keys; SQLite needs the per-connection pragma.
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
 
     for table_name, expected_indexes in REQUIRED_INDEXES.items():
         index_names = {index["name"] for index in inspector.get_indexes(table_name)}
@@ -129,6 +131,7 @@ def test_migration_creates_all_mvp_tables_and_indexes(
     assert ("user_id", "outfit_id") in delivered_unique_constraints
 
 
+@pytest.mark.sqlite_only(reason="legacy data migration; PostgreSQL databases start at the head")
 def test_retrieval_document_migration_backfills_existing_active_items(
     migrated_database: tuple[Config, Engine],
 ) -> None:
@@ -167,6 +170,7 @@ def test_retrieval_document_migration_backfills_existing_active_items(
         assert primary_color in document.searchable_text
 
 
+@pytest.mark.sqlite_only(reason="legacy data migration; PostgreSQL databases start at the head")
 def test_garment_profile_migration_preserves_existing_items_with_defaults(
     migrated_database: tuple[Config, Engine],
 ) -> None:
@@ -236,6 +240,7 @@ def test_garment_profile_migration_preserves_existing_items_with_defaults(
     validate_database_schema_revision(engine)
 
 
+@pytest.mark.sqlite_only(reason="legacy data migration; PostgreSQL databases start at the head")
 def test_garment_profile_normalization_migration_repairs_legacy_profiles(
     migrated_database: tuple[Config, Engine],
 ) -> None:
@@ -581,6 +586,10 @@ def test_detection_cannot_create_more_than_one_wardrobe_item(
         session.add_all((first_item, second_item))
         with pytest.raises(
             IntegrityError,
-            match="UNIQUE constraint failed: wardrobe_items.ingestion_detection_id",
+            # SQLite names the column; PostgreSQL names the constraint.
+            match=(
+                "UNIQUE constraint failed: wardrobe_items.ingestion_detection_id"
+                "|uq_wardrobe_items_ingestion_detection"
+            ),
         ):
             session.commit()

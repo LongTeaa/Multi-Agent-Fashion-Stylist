@@ -97,6 +97,7 @@ def test_failed_crop_upload_preserves_previous_review(crop_fixture: tuple[TestCl
         assert len(session.exec(select(OrphanMediaCleanup)).all()) == 2
 
 
+@pytest.mark.sqlite_only(reason="legacy data migration; PostgreSQL databases start at the head")
 def test_migration_preserves_confirmed_items_and_ambiguous_sources(crop_fixture: tuple[TestClient, Engine, LocalObjectStorage, str, str], migrated_database: tuple[Config, Engine]) -> None:
     client, engine, storage, user, batch = crop_fixture
     from alembic import command

@@ -29,6 +29,15 @@ data/fixtures/
 
 Shared fixtures MUST include an isolated temporary SQLite database, a temporary local object store, two distinct users, the eight-item golden wardrobe, and deterministic provider fakes.
 
+The application database is PostgreSQL; the default suite runs on SQLite so that it needs neither Docker nor network access. The `migrated_database` fixture switches to PostgreSQL when `TEST_POSTGRES_URL` names a server with permission to create databases: the schema is migrated once into a template database and every test receives its own copy. Before a release, and after any change to models, migrations or queries, the full backend suite MUST also pass in this mode:
+
+```powershell
+docker run -d --name stylist-pg-test -e POSTGRES_USER=stylist -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:55432:5432 postgres:16.15-bookworm
+cd backend; $env:TEST_POSTGRES_URL = "postgresql+psycopg://stylist:<password>@127.0.0.1:55432/postgres"; python -m pytest -q
+```
+
+Tests marked `sqlite_only` cover data migrations for SQLite databases created before PostgreSQL support and the SQLite merge tool; they are skipped in this mode.
+
 The eight-item golden wardrobe is for deterministic tests only. Demonstrations and recommendation evaluation SHOULD use the demo wardrobe `data/fixtures/demo_wardrobe_v1.json`: 58 real single-garment photos from the CC0 [Clothing dataset](https://github.com/alexeygrigorev/clothing-dataset), split into a female persona (31 items, including dresses) and a male persona (27 items). `backend/scripts/build_demo_wardrobe.py` downloads the images into the git-ignored `data/demo-wardrobe/`, verifies their SHA-256, and uploads them through the real ingestion pipeline for one deterministic demo user per persona. Batches stop at `needs_review`; a person MUST confirm each item. Each item's `expected_category` is the reference label for category-accuracy measurement. The dataset has no bags or non-hat accessories, and contains no multi-item or worn-outfit photos.
 
 ## 3. Provider Mock Strategy

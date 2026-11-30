@@ -1,3 +1,4 @@
+import pytest
 from uuid import uuid4
 
 from alembic import command
@@ -15,6 +16,7 @@ from app.services.retrieval_document_service import refresh_retrieval_document
 from tests.unit.test_personalization import _make_slot
 
 
+@pytest.mark.sqlite_only(reason="legacy data migration; PostgreSQL databases start at the head")
 def test_seed_migration_keeps_media_outfits_documents_and_cached_references(
     migrated_database: tuple[Config, Engine],
 ) -> None:
