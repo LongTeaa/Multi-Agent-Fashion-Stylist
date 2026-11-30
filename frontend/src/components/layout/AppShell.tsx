@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { SessionGate } from '@/components/auth/SessionGate';
 
@@ -21,6 +22,11 @@ export function AppShell({ children, width = 'default' }: AppShellProps) {
         <AppHeader />
         <main className={`mx-auto w-full ${WIDTHS[width]} px-4 pb-28 pt-6 sm:px-6 sm:pt-10 md:pb-16`}>
           {children}
+          <footer className="mt-16 border-t border-line pt-6 text-sm text-muted">
+            <Link href="/privacy" className="underline-offset-4 hover:text-ink hover:underline">
+              Quyền riêng tư
+            </Link>
+          </footer>
         </main>
       </SessionGate>
     </div>

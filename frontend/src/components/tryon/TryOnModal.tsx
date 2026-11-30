@@ -477,7 +477,15 @@ export function TryOnModal({
                     className="h-3.5 w-3.5 rounded border-[#C8C2B7] text-[#9C5234] focus:ring-[#9C5234]"
                   />
                   <label htmlFor="consent_checkbox" className="text-xs text-[#736E65]">
-                    Tôi đồng ý gửi ảnh này tới dịch vụ xử lý ảnh bên ngoài để tạo ảnh mặc thử. Ảnh được lưu riêng tư trong tài khoản và tôi có thể xóa bất cứ lúc nào.
+                    Tôi đồng ý gửi ảnh này tới dịch vụ xử lý ảnh bên ngoài để tạo ảnh mặc thử. Ảnh được lưu riêng tư trong tài khoản và tôi có thể xóa bất cứ lúc nào.{' '}
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#9C5234] underline underline-offset-2"
+                    >
+                      Xem quyền riêng tư
+                    </a>
                   </label>
                 </div>
                 {uploadError && <p className="text-xs text-rose-700">{uploadError}</p>}

@@ -142,6 +142,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </p>
           )}
 
+          {mode === 'register' && (
+            <p className="text-xs leading-relaxed text-muted">
+              Khi tạo tài khoản, bạn xác nhận đã đọc{' '}
+              <Link href="/privacy" className="font-semibold text-accent underline-offset-4 hover:underline">
+                thông báo quyền riêng tư
+              </Link>
+              : ảnh và câu hỏi của bạn được gửi cho các dịch vụ xử lý bên ngoài.
+            </p>
+          )}
+
           <button type="submit" className="btn btn-primary w-full" disabled={pending}>
             {pending ? copy.pending : copy.submit}
           </button>
@@ -154,6 +164,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </Link>
         </p>
       </div>
+      <Link href="/privacy" className="mt-6 text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
+        Quyền riêng tư
+      </Link>
     </div>
   );
 }
