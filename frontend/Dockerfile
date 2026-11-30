@@ -11,7 +11,10 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 ARG NEXT_PUBLIC_API_URL=""
+# "session": sign-in pages and cookie identity, matching the API's AUTH_MODE.
+ARG NEXT_PUBLIC_AUTH_MODE=session
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ENV NEXT_PUBLIC_AUTH_MODE=${NEXT_PUBLIC_AUTH_MODE}
 RUN npm run build
 
 FROM node:22.14.0-bookworm-slim

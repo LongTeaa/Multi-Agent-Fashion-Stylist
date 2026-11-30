@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppHeader } from '@/components/navigation/AppHeader';
+import { SessionGate } from '@/components/auth/SessionGate';
 
 const WIDTHS = {
   narrow: 'max-w-3xl',
@@ -16,10 +17,12 @@ interface AppShellProps {
 export function AppShell({ children, width = 'default' }: AppShellProps) {
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <AppHeader />
-      <main className={`mx-auto w-full ${WIDTHS[width]} px-4 pb-28 pt-6 sm:px-6 sm:pt-10 md:pb-16`}>
-        {children}
-      </main>
+      <SessionGate>
+        <AppHeader />
+        <main className={`mx-auto w-full ${WIDTHS[width]} px-4 pb-28 pt-6 sm:px-6 sm:pt-10 md:pb-16`}>
+          {children}
+        </main>
+      </SessionGate>
     </div>
   );
 }

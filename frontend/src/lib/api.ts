@@ -37,6 +37,8 @@ import type {
   WardrobeItemDeleteResponse,
 } from '@/types/wardrobe';
 import { generateUUIDv4 } from '@/lib/uuid';
+import { isSessionMode, redirectToSignIn } from '@/lib/auth';
+import type { Account, LoginPayload, RegisterPayload } from '@/types/auth';
 
 // Unset: local development API. Empty string: same origin, as in the production image,
 // where the reverse proxy serves the API under /api on the frontend's own domain.
@@ -52,6 +54,11 @@ let memorySessionId: string | null = null;
  * Gracefully falls back to an in-memory UUID if localStorage is disabled or throws (e.g. Private Browsing).
  */
 export function getStoredUserId(): string {
+  // Session mode: the server derives identity from the sign-in cookie, so no
+  // browser-generated id is created or sent.
+  if (isSessionMode()) {
+    return '';
+  }
   if (typeof window === 'undefined') {
     // SSR-only sentinel: valid UUID v4 format (version=4, variant=8).
     // Will not reach the backend in real SSR context; used only for type safety.
@@ -195,10 +202,28 @@ async function handleResponse<T>(response: Response): Promise<T> {
 /**
  * Robust fetch wrapper ensuring all network dropouts and errors surface as typed ApiError.
  */
+/** Request options carrying the caller's identity: the cookie always, X-User-Id only in header mode. */
+export function withIdentity(init?: RequestInit): RequestInit {
+  const source = init?.headers;
+  const headers: Record<string, string> =
+    source instanceof Headers
+      ? Object.fromEntries(source.entries())
+      : Array.isArray(source)
+        ? Object.fromEntries(source)
+        : { ...(source ?? {}) };
+  if (isSessionMode()) {
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'x-user-id') delete headers[name];
+    }
+  }
+  // Same origin in production; the local API on another port also needs the cookie.
+  return { ...init, headers, credentials: 'include' };
+}
+
 async function apiFetch<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(input, init);
+    response = await fetch(input, withIdentity(init));
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
       throw err;
@@ -213,7 +238,40 @@ async function apiFetch<T>(input: RequestInfo | URL, init?: RequestInit): Promis
       err
     );
   }
+  // A 401 from sign-in or registration is a wrong password or code, not an expired session.
+  if (response.status === 401 && isSessionMode() && !String(input).includes('/api/v1/auth/')) {
+    redirectToSignIn();
+  }
   return handleResponse<T>(response);
+}
+
+/** Current account, or ApiError 401 when signed out (GET /api/v1/auth/me). */
+export async function getCurrentAccount(): Promise<Account> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/auth/me`,
+    withIdentity({ headers: { 'X-User-Id': getStoredUserId() } })
+  );
+  return handleResponse<Account>(response);
+}
+
+export async function signIn(payload: LoginPayload): Promise<Account> {
+  return apiFetch<Account>(`${API_BASE_URL}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function registerAccount(payload: RegisterPayload): Promise<Account> {
+  return apiFetch<Account>(`${API_BASE_URL}/api/v1/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function signOut(): Promise<void> {
+  await apiFetch<{ signed_out: boolean }>(`${API_BASE_URL}/api/v1/auth/logout`, { method: 'POST' });
 }
 
 /**

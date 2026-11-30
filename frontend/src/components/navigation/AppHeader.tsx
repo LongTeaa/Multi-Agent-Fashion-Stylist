@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookmarkIcon, HangerIcon, LooksIcon, ProfileIcon } from '@/components/ui/icons';
+import { AccountMenu } from '@/components/auth/AccountMenu';
 
 export interface NavItem {
   href: string;
@@ -79,6 +80,8 @@ export function AppHeader() {
             })}
           </ul>
         </nav>
+
+        <AccountMenu />
       </div>
     </header>
   );

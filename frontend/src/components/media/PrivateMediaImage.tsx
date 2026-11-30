@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ImgHTMLAttributes } from 'react';
-import { getMediaUrl, getStoredUserId } from '@/lib/api';
+import { getMediaUrl, getStoredUserId, withIdentity } from '@/lib/api';
 
 export type PrivateMediaImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   source: string;
@@ -33,10 +33,10 @@ export function PrivateMediaImage({
     let active = true;
     const controller = new AbortController();
 
-    void fetch(getMediaUrl(source), {
-      headers: { 'X-User-Id': getStoredUserId() },
-      signal: controller.signal,
-    })
+    void fetch(
+      getMediaUrl(source),
+      withIdentity({ headers: { 'X-User-Id': getStoredUserId() }, signal: controller.signal })
+    )
       .then((response) => {
         if (!response.ok) throw new Error(`Media request failed: ${response.status}`);
         return response.blob();
