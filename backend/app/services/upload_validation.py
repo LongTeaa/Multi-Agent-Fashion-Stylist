@@ -3,13 +3,31 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Final
+from typing import BinaryIO, Final
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.schemas.common import ValidationError
 
 MAX_FILE_SIZE_BYTES: Final[int] = 10 * 1024 * 1024  # 10 MB
+_READ_CHUNK_BYTES: Final[int] = 64 * 1024
+
+
+def read_upload_limited(stream: BinaryIO, *, filename: str, limit: int = MAX_FILE_SIZE_BYTES) -> bytes:
+    """Read an uploaded file in chunks and stop as soon as it passes ``limit``.
+
+    Synchronous on purpose: upload endpoints are plain ``def`` functions that FastAPI
+    runs in its thread pool, so reading, decoding and storage never block the event loop.
+    """
+    total = bytearray()
+    while chunk := stream.read(_READ_CHUNK_BYTES):
+        total.extend(chunk)
+        if len(total) > limit:
+            raise ValidationError(
+                message="Dung lượng ảnh vượt quá giới hạn 10MB.",
+                details={"filename": filename, "max_bytes": limit, "reason": "file_too_large"},
+            )
+    return bytes(total)
 MIN_PIXEL_DIMENSION: Final[int] = 64
 MAX_PIXEL_DIMENSION: Final[int] = 10000
 

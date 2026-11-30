@@ -141,5 +141,6 @@ migrate: one-shot `alembic upgrade head` before the API starts
 - **INVARIANT:** Provider-specific SDK objects do not cross service boundaries.
 - **INVARIANT:** Agents access the database only through the `Session` passed into the graph, and only the Coordinator persists data.
 - **INVARIANT:** Heavy try-on work is isolated from the recommendation request.
+- **INVARIANT:** Endpoints that do blocking work (database sessions, image decoding, storage, provider calls) are plain `def` functions run in the thread pool, never `async def` on the event loop.
 - **INVARIANT:** Storage and database ownership checks use the same authenticated user identity.
 - **INVARIANT:** In session mode the user identity comes only from a valid server-side session, never from a client-supplied header.

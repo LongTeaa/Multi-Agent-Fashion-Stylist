@@ -38,7 +38,7 @@ from app.services.ingestion_service import (
     update_detection_crop,
 )
 from app.services.providers import DetectorProtocol, VisionProviderProtocol
-from app.services.upload_validation import MAX_FILE_SIZE_BYTES
+from app.services.upload_validation import read_upload_limited
 from app.services.usage_quota import QuotaMetric, release as release_quota, reserve as reserve_quota
 
 router = APIRouter(prefix="/ingestions", tags=["ingestion"])
@@ -103,7 +103,7 @@ def _run_batch_processing_task(
     summary="Upload images for clothing digitization",
     description="Upload 1–10 images for clothing digitization. Stores original assets privately and creates an ingestion batch with status `processing`.",
 )
-async def upload_ingestion_images(
+def upload_ingestion_images(
     background_tasks: BackgroundTasks,
     images: list[UploadFile] = File(
         ...,
@@ -138,22 +138,9 @@ async def upload_ingestion_images(
         )
 
     raw_files: list[tuple[str, bytes]] = []
-    chunk_size = 64 * 1024  # 64 KB chunks
-
     for upload_file in images:
         filename = upload_file.filename or "upload.jpg"
-        total = bytearray()
-        while True:
-            chunk = await upload_file.read(chunk_size)
-            if not chunk:
-                break
-            total.extend(chunk)
-            if len(total) > MAX_FILE_SIZE_BYTES:
-                raise ValidationError(
-                    message="Dung lượng ảnh vượt quá giới hạn 10MB.",
-                    details={"filename": filename, "max_bytes": MAX_FILE_SIZE_BYTES, "reason": "file_too_large"},
-                )
-        raw_files.append((filename, bytes(total)))
+        raw_files.append((filename, read_upload_limited(upload_file.file, filename=filename)))
 
     # Each accepted image triggers paid detection and attribute extraction.
     settings = get_settings()

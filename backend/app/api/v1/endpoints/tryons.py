@@ -20,6 +20,7 @@ from app.repositories.object_storage import ObjectStorage
 from app.schemas.common import ErrorResponse, SuccessResponse, ValidationError
 from app.schemas.tryons import TryOnAvatarResponse, TryOnRequest, TryOnResponseData
 from app.services.providers import DetectorProtocol, ImageProviderProtocol, TryOnProviderProtocol
+from app.services.upload_validation import read_upload_limited
 from app.services.usage_quota import QuotaMetric, reserve as reserve_quota
 from app.services.tryon_service import (
     create_tryon,
@@ -56,7 +57,7 @@ def get_avatars(
     },
     summary="Tải lên ảnh toàn thân cá nhân để mặc thử AI",
 )
-async def upload_user_avatar(
+def upload_user_avatar(
     file: Annotated[UploadFile, File(...)],
     name: Annotated[str, Form()] = "Ảnh của tôi",
     consent: Annotated[bool, Form()] = False,
@@ -71,7 +72,7 @@ async def upload_user_avatar(
             message="Vui lòng đồng ý cho phép xử lý ảnh trước khi tải lên.",
             details={"field": "consent", "reason": "consent_required"},
         )
-    file_bytes = await file.read()
+    file_bytes = read_upload_limited(file.file, filename=file.filename or "avatar")
     avatar = create_user_avatar(
         session=session,
         storage=storage,
