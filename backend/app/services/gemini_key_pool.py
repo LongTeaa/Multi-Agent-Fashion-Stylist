@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 import logging
 import threading
@@ -7,6 +8,11 @@ import time
 from typing import Any
 
 from pydantic import SecretStr
+
+
+def key_fingerprint(raw_key: str) -> str:
+    """Tell API keys apart in logs and status output without revealing any key characters."""
+    return "sha256:" + hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:8]
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +135,7 @@ class GeminiKeyPool:
             raw = key.get_secret_value()
             duration = custom_cooldown if custom_cooldown is not None else self._cooldown_seconds
             self._cooldown_until[raw] = now + max(1.0, duration)
-            masked = f"{raw[:4]}...{raw[-4:]}" if len(raw) >= 8 else "***"
+            masked = key_fingerprint(raw)
             logger.warning(
                 "Gemini key [%s] marked rate-limited (429). Cooldown for %.1fs until %.1f.",
                 masked,
@@ -144,7 +150,7 @@ class GeminiKeyPool:
             statuses: list[dict[str, Any]] = []
             for k in self._keys:
                 raw = k.get_secret_value()
-                masked = f"{raw[:4]}...{raw[-4:]}" if len(raw) >= 8 else "***"
+                masked = key_fingerprint(raw)
                 expire = self._cooldown_until.get(raw, 0.0)
                 cooling = now < expire
                 statuses.append({

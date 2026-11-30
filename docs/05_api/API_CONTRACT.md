@@ -9,6 +9,7 @@
 - All session identifiers (in header or body) MUST be valid UUID v4 strings.
 - If both the `X-Client-Session-Id` header and `client_session_id` body field are present in the same request, they MUST be identical; any conflict MUST return HTTP 422 `VALIDATION_ERROR`.
 - Datetimes MUST use ISO 8601 UTC.
+- Every response carries an `X-Request-Id` header. A client MAY send its own `X-Request-Id` of 8–64 letters, digits or hyphens; any other value is replaced by a generated UUID.
 - Except where an HTTP status or redirect is explicitly described, the examples below show the value of the success envelope's `data` field.
 - Successful responses MUST use this envelope:
 
@@ -588,6 +589,8 @@ Application-wide exception handlers (`backend/app/main.py`) map infrastructure f
 | `DATA_CONFLICT` | 409 | A database integrity constraint was violated |
 | `DATABASE_ERROR` | 500 | Any other database error |
 | `INTERNAL_SERVER_ERROR` | 500 | An unhandled exception; `details.request_id` identifies the log entry |
+
+For every error with an HTTP status of 500 or above (including `PROVIDER_ERROR`, `TRYON_FAILED` and the codes above), `details` is exactly `{"request_id": "..."}`, equal to the `X-Request-Id` header. Internal context such as graph errors, recommendation identifiers or provider messages is written only to the server log under that id. Errors below 500 keep their documented `details`.
 
 ## 11. API Invariants
 

@@ -139,6 +139,7 @@ migrate: one-shot `alembic upgrade head` before the API starts
 ## 9. Architecture Invariants
 
 - **INVARIANT:** Provider-specific SDK objects do not cross service boundaries.
+- **INVARIANT:** Error responses of status 500 or above contain only a request id; provider error bodies, API keys and internal identifiers are not returned, and logs record provider failures by status name and code and API keys by a SHA-256 fingerprint.
 - **INVARIANT:** Agents access the database only through the `Session` passed into the graph, and only the Coordinator persists data.
 - **INVARIANT:** Heavy try-on work is isolated from the recommendation request.
 - **INVARIANT:** Endpoints that do blocking work (database sessions, image decoding, storage, provider calls) are plain `def` functions run in the thread pool, never `async def` on the event loop.

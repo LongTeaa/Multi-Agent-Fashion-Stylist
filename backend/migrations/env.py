@@ -11,7 +11,9 @@ from app.core.database import resolve_sqlite_url
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers that already exist: a migration run inside the application
+    # process (tests, tools) must not silence the app's own logs.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 database_url = resolve_sqlite_url(get_settings().database_url).replace("%", "%%")
 config.set_main_option("sqlalchemy.url", database_url)

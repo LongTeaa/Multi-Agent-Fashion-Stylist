@@ -17,7 +17,7 @@ from app.models.entities import (
 )
 from app.agents.garment_profile import normalize_functional_flags
 from app.schemas.common import ProviderError
-from app.services.gemini_key_pool import GeminiKeyPool
+from app.services.gemini_key_pool import GeminiKeyPool, key_fingerprint
 from app.services.providers import (
     BoundingBoxDetection,
     DetectionResult,
@@ -25,6 +25,20 @@ from app.services.providers import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _safe_error_summary(resp: httpx.Response) -> str:
+    """Operational fields of a Gemini error response, never its free-text body.
+
+    Bodies can echo request content; logs keep only the status name and code.
+    """
+    try:
+        error = resp.json().get("error", {})
+    except (ValueError, AttributeError):
+        return f"non-JSON body of {len(resp.content)} bytes"
+    if not isinstance(error, dict):
+        return "unexpected error shape"
+    return f"status={error.get('status')} code={error.get('code')}"
 
 TRANSIENT_HTTP_STATUS_CODES = {429, 503}
 
@@ -230,7 +244,7 @@ class GeminiDetector:
 
                 if is_rate_limited:
                     raw_k = current_key.get_secret_value()
-                    masked = f"{raw_k[:4]}...{raw_k[-4:]}" if len(raw_k) >= 8 else "***"
+                    masked = key_fingerprint(raw_k)
                     logger.warning(
                         "Gemini detector rate limit / 429 on key [%s] (status %d, attempt %d/%d). Marking key into cooldown and rotating...",
                         masked,
@@ -279,7 +293,7 @@ class GeminiDetector:
                     )
 
                 if resp.status_code >= 400:
-                    logger.error("Gemini detector HTTP error %d: %s", resp.status_code, resp.text)
+                    logger.error("Gemini detector HTTP error %d: %s", resp.status_code, _safe_error_summary(resp))
                     raise ProviderError(
                         f"Dịch vụ AI phát hiện trang phục tạm thời không khả dụng: HTTP {resp.status_code}."
                     )
@@ -564,7 +578,7 @@ class GeminiVisionProvider:
 
                 if is_rate_limited:
                     raw_k = current_key.get_secret_value()
-                    masked = f"{raw_k[:4]}...{raw_k[-4:]}" if len(raw_k) >= 8 else "***"
+                    masked = key_fingerprint(raw_k)
                     logger.warning(
                         "Gemini vision provider rate limit / 429 on key [%s] (status %d, attempt %d/%d). Marking key into cooldown and rotating...",
                         masked,
@@ -632,7 +646,7 @@ class GeminiVisionProvider:
                     )
 
                 if resp.status_code >= 400:
-                    logger.error("Gemini vision provider HTTP error %d: %s", resp.status_code, resp.text)
+                    logger.error("Gemini vision provider HTTP error %d: %s", resp.status_code, _safe_error_summary(resp))
                     raise ProviderError(
                         f"Dịch vụ AI trích xuất thuộc tính tạm thời không khả dụng: HTTP {resp.status_code}."
                     )

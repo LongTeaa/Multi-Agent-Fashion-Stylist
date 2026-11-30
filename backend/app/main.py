@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -67,6 +68,21 @@ app.add_middleware(
 )
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+def request_id_for(request: Request) -> str:
+    """Correlation id of this request: a well-formed X-Request-Id, else a new UUID.
+
+    Other values are replaced so a client cannot inject text into the logs.
+    """
+    existing = getattr(request.state, "request_id", None)
+    if isinstance(existing, str):
+        return existing
+    supplied = request.headers.get("x-request-id", "")
+    request_id = supplied if _REQUEST_ID_PATTERN.fullmatch(supplied) else str(uuid4())
+    request.state.request_id = request_id
+    return request_id
 
 
 def _request_origin(request: Request) -> str | None:
@@ -79,6 +95,16 @@ def _request_origin(request: Request) -> str | None:
         if parts.scheme and parts.netloc:
             return f"{parts.scheme}://{parts.netloc}"
     return None
+
+
+@app.middleware("http")
+async def attach_request_id(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    request_id = request_id_for(request)
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
+    return response
 
 
 @app.middleware("http")
@@ -111,7 +137,22 @@ async def reject_cross_site_writes(
 
 
 @app.exception_handler(AppException)
-async def handle_app_exception(_: Request, exc: AppException) -> JSONResponse:
+async def handle_app_exception(request: Request, exc: AppException) -> JSONResponse:
+    details = exc.details
+    if exc.status_code >= 500:
+        # Server-side failures never expose internal state (graph errors, identifiers,
+        # provider messages). The client gets a correlation id; the log keeps the rest.
+        request_id = request_id_for(request)
+        logger.error(
+            "%s %s [request_id=%s] on %s %s: %s",
+            exc.status_code,
+            exc.code,
+            request_id,
+            request.method,
+            request.url.path,
+            exc.details,
+        )
+        details = {"request_id": request_id}
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -119,7 +160,7 @@ async def handle_app_exception(_: Request, exc: AppException) -> JSONResponse:
             "error": {
                 "code": exc.code,
                 "message": exc.message,
-                "details": exc.details,
+                "details": details,
             },
         },
     )
@@ -207,7 +248,7 @@ async def handle_database_error(_: Request, exc: SQLAlchemyError) -> JSONRespons
 
 @app.exception_handler(Exception)
 async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONResponse:
-    request_id = request.headers.get("X-Request-Id") or str(uuid4())
+    request_id = request_id_for(request)
     logger.exception(
         "Unhandled exception [request_id=%s] on %s %s: %s",
         request_id,

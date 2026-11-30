@@ -280,10 +280,11 @@ def test_tryon_rejects_cross_user_outfit_and_returns_504_when_fallback_fails(
             json={"outfit_id": outfit_id},
         )
         assert failed.status_code == 504
+        # 5xx errors carry only the correlation id (API_CONTRACT section 10).
         assert failed.json()["error"] == {
             "code": "TRYON_FAILED",
             "message": "Không thể tạo ảnh minh họa lúc này. Vui lòng thử lại sau.",
-            "details": None,
+            "details": {"request_id": failed.headers["X-Request-Id"]},
         }
         with Session(engine) as session:
             assert session.exec(select(TryOnRender)).all() == []
