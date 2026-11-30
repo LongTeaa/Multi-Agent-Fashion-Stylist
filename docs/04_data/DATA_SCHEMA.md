@@ -120,7 +120,8 @@ This derived table stores one deterministic retrieval document per active, user-
 
 | Field | Type/constraint |
 | :--- | :--- |
-| `id`, `user_id`, `request_id` | Primary key and indexed identifiers |
+| `id`, `user_id` | Primary-key UUID and owner |
+| `request_id` | Indexed request identifier: the client idempotency key (up to 64 characters) or a generated UUID |
 | `user_query` | Text |
 | `context_snapshot` | Validated JSON object |
 | `explanation_vi` | Vietnamese user-facing text |
@@ -180,7 +181,7 @@ Tracks distinct outfit recommendations delivered to the user to guarantee that r
 - `id`: Primary-key UUID.
 - `user_id`: Foreign key to `users.id`.
 - `outfit_id`: Foreign key to `outfit_recommendations.id`.
-- `request_id`: Request identifier.
+- `request_id`: Request identifier, up to 64 characters.
 - `delivered_at`: UTC datetime.
 - Unique constraint: `(user_id, outfit_id)`.
 

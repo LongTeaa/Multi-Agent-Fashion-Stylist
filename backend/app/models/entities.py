@@ -457,7 +457,7 @@ class OutfitRecommendation(SQLModel, table=True):
 
     id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
     user_id: str = Field(foreign_key="users.id", max_length=36)
-    request_id: str = Field(index=True, max_length=36)
+    request_id: str = Field(index=True, max_length=64)
     user_query: str = Field(sa_column=Column(Text, nullable=False))
     context_snapshot: dict[str, object] = Field(sa_column=Column(JSON, nullable=False))
     explanation_vi: str = Field(sa_column=Column(Text, nullable=False))
@@ -630,7 +630,7 @@ class FeedbackDeliveredOutfit(SQLModel, table=True):
     id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
     user_id: str = Field(foreign_key="users.id", max_length=36)
     outfit_id: str = Field(max_length=36)
-    request_id: str = Field(max_length=36)
+    request_id: str = Field(max_length=64)
     delivered_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False),

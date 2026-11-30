@@ -41,7 +41,8 @@ class OutfitDetailResponseData(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str = Field(min_length=36, max_length=36)
-    request_id: str = Field(min_length=36, max_length=36)
+    # A client idempotency key (1-64 characters) or a generated UUID.
+    request_id: str = Field(min_length=1, max_length=64)
     user_query: str
     explanation_vi: str
     fashion_score: float = Field(ge=0.0, le=1.0)

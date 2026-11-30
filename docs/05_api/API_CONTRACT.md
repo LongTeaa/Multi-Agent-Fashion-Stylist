@@ -138,6 +138,7 @@ Request payload constraints:
 - `location` (string | null, optional): 1–200 characters if provided, representing user's location.
 - `client_session_id` (string | null, optional): Valid UUID v4 string (max 64 chars).
 - `idempotency_key` (string | null, optional): Valid unique string (max 64 chars) for safely retrying recommendation requests.
+- The optional `X-Idempotency-Key` header takes precedence over the body field and has the same 64-character limit; a longer header value returns HTTP 422 `VALIDATION_ERROR`.
 
 Request example; the user query MUST remain Vietnamese:
 
@@ -261,6 +262,8 @@ All endpoints in this section require the `X-User-Id` header and verify ownershi
 ### 6.1 `GET /outfits/{outfit_id}`
 
 Retrieves a persisted outfit belonging to the authenticated user. If wardrobe items in the outfit were later deactivated or deleted, their historical attributes remain readable with `is_active: false`.
+
+`request_id` is the idempotency key the outfit was created with (1–64 characters) or a generated UUID when the request had none.
 
 Response `data`:
 ```json

@@ -37,6 +37,7 @@ from app.schemas.common import (
     NoCompleteOutfitError,
     ProviderError,
     SuccessResponse,
+    ValidationError,
     WardrobeEmptyError,
     AppException,
 )
@@ -175,6 +176,11 @@ def stylist_chat(
         or payload.idempotency_key
         or ""
     ).strip() or None
+    if effective_idempotency_key is not None and len(effective_idempotency_key) > 64:
+        raise ValidationError(
+            message="Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.",
+            details={"field": "X-Idempotency-Key", "reason": "max_length_64"},
+        )
 
     request_record = None
 

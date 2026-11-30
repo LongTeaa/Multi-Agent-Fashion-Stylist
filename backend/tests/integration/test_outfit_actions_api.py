@@ -105,11 +105,12 @@ def _create_outfit(
     outfit_id: str | None = None,
     is_bookmarked: bool = False,
     created_at: datetime | None = None,
+    request_id: str | None = None,
 ) -> OutfitRecommendation:
     outfit = OutfitRecommendation(
         id=outfit_id or str(uuid4()),
         user_id=user_id,
-        request_id=str(uuid4()),
+        request_id=request_id or str(uuid4()),
         user_query="Tối nay đi cafe lịch sự nhẹ",
         context_snapshot={"occasion": "cafe", "environment": "outdoor"},
         explanation_vi="Set đồ phù hợp với không gian cafe thanh lịch.",
@@ -278,6 +279,27 @@ def test_get_saved_outfits_empty(api_client):
     assert data["page"] == 1
     assert data["page_size"] == 10
     assert data["items"] == []
+
+
+@pytest.mark.parametrize("request_id", ["k", "k" * 64])
+def test_saved_and_detail_accept_any_contract_request_id(api_client, request_id):
+    """Outfits created with a short or 64-character idempotency key stay readable."""
+    client, engine = api_client
+    with Session(engine) as session:
+        user = _create_user(session)
+        top = _create_wardrobe_item(session, user.id, WardrobeCategory.TOP, "polo")
+        outfit = _create_outfit(session, user.id, is_bookmarked=True, request_id=request_id)
+        session.add(OutfitItem(outfit_id=outfit.id, wardrobe_item_id=top.id, user_id=user.id, slot_role=OutfitSlotRole.TOP))
+        session.commit()
+        user_id, outfit_id = user.id, outfit.id
+
+    saved = client.get("/api/v1/outfits/saved", headers={"X-User-Id": user_id})
+    assert saved.status_code == 200
+    assert [item["request_id"] for item in saved.json()["data"]["items"]] == [request_id]
+
+    detail = client.get(f"/api/v1/outfits/{outfit_id}", headers={"X-User-Id": user_id})
+    assert detail.status_code == 200
+    assert detail.json()["data"]["request_id"] == request_id
 
 
 def test_get_saved_outfits_pagination_and_tie_break(api_client):

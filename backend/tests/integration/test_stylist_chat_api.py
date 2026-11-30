@@ -855,7 +855,9 @@ def test_stylist_chat_idempotency_retry_prevents_cadence_skew(
     """4.3 Test: Retrying a chat request with the same idempotency key returns identical recommendations and does not advance cadence."""
     _, engine = migrated_database
     user_id = str(uuid4())
-    idempotency_key = str(uuid4())
+    # The contract allows 64 characters; PostgreSQL enforces the column width.
+    idempotency_key = f"retry-{uuid4().hex}{uuid4().hex[:26]}"
+    assert len(idempotency_key) == 64
 
     top_media_id = f"media_top_{uuid4().hex[:8]}"
 
@@ -993,6 +995,15 @@ def test_stylist_chat_input_validation_limits(
     )
     assert res_loc_too_long.status_code == 422
     assert res_loc_too_long.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # 3b. X-Idempotency-Key header longer than 64 characters -> 422
+    res_key_too_long = client.post(
+        "/api/v1/stylist/chat",
+        headers={"X-User-Id": user_id, "X-Idempotency-Key": "k" * 65},
+        json={"query": "Hôm nay mặc gì"},
+    )
+    assert res_key_too_long.status_code == 422
+    assert res_key_too_long.json()["error"]["details"]["reason"] == "max_length_64"
 
     # 4. Location exactly 200 characters -> Passes validation
     # (may return clarification or domain result, but not 422 validation error)
