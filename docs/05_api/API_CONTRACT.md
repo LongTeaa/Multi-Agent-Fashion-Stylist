@@ -25,7 +25,7 @@
 
 ### 1.1 Identity, Sessions and Daily Quotas
 
-- `AUTH_MODE=session` (required when `APP_ENV=production`; the API refuses to start otherwise): the user is resolved only from the `stylist_session` cookie set by sign-in. `X-User-Id` is ignored. Every operation except `POST /auth/register`, `POST /auth/login`, `POST /auth/logout` and `GET /health` returns `401 UNAUTHENTICATED` without a valid session, including the preset images and operational metrics in section 9.2.
+- `AUTH_MODE=session` (required when `APP_ENV=production`; the API refuses to start otherwise): the user is resolved only from the `stylist_session` cookie set by sign-in. `X-User-Id` is ignored. Every operation except `GET /auth/config`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/verify-email`, `POST /auth/verify-email/resend`, `POST /auth/password/forgot`, `POST /auth/password/reset` and `GET /health` returns `401 UNAUTHENTICATED` without a valid session, including the preset images and operational metrics in section 9.2.
 - `AUTH_MODE=header` (local development and the offline test suite): the client sends `X-User-Id` with a UUID; the API trusts it after validation. The frontend build option `NEXT_PUBLIC_AUTH_MODE` MUST match.
 - The session cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, valid for `SESSION_TTL_HOURS` (default 336). The server stores only the SHA-256 hash of the random token; sign-out revokes it.
 - In session mode, a `POST`, `PUT`, `PATCH` or `DELETE` under `/api/` MUST carry an `Origin` (or, without it, a `Referer`) equal to `FRONTEND_URL` or one of `CORS_ORIGINS`; otherwise `403 CROSS_SITE_REQUEST`.
@@ -39,7 +39,7 @@
 
 ### 1.2 `POST /auth/register`
 
-Body: `email` (3–320 characters), `password` (8–128 characters), `invite_code`, optional `full_name` (up to 200). Returns `201` with the account and sets the session cookie. Emails are stored in lower case. The invite code is checked first: an unknown, exhausted or expired code returns `422 INVALID_INVITE_CODE` and uses nothing; an email already registered then returns `409 EMAIL_UNAVAILABLE` without consuming the code. A password outside the length range returns `422 VALIDATION_ERROR`.
+Body: `email` (3–320 characters), `password` (8–128 characters), `invite_code` (required when `REGISTRATION_MODE=invite`, ignored when `open`), optional `full_name` (up to 200). Returns `201` with the account and `verification_required`. When `EMAIL_VERIFICATION_REQUIRED` is true, no session is created; a verification link is emailed and the account signs in when it is opened (1.6). Otherwise the session cookie is set. Emails are stored in lower case. The invite code is checked first: an unknown, exhausted or expired code returns `422 INVALID_INVITE_CODE` and uses nothing; an email already registered then returns `409 EMAIL_UNAVAILABLE` without consuming the code. A password outside the length range returns `422 VALIDATION_ERROR`.
 
 ```json
 {"user_id": "uuid", "email": "lan@example.com", "full_name": "Lan", "auth_mode": "session"}
@@ -47,7 +47,7 @@ Body: `email` (3–320 characters), `password` (8–128 characters), `invite_cod
 
 ### 1.3 `POST /auth/login`
 
-Body: `email`, `password`. Returns `200` with the account and sets the session cookie. An unknown email and a wrong password return the same `401 INVALID_CREDENTIALS` body. Five failures for one email, or twenty from one client address, within fifteen minutes return `429 TOO_MANY_LOGIN_ATTEMPTS` until the window passes; a successful sign-in clears the email's count.
+Body: `email`, `password`. Returns `200` with the account and sets the session cookie. With verification required, a correct password for an unverified account returns `403 EMAIL_NOT_VERIFIED` (checked after the password, so it reveals nothing without it). An unknown email and a wrong password return the same `401 INVALID_CREDENTIALS` body. Five failures for one email, or twenty from one client address, within fifteen minutes return `429 TOO_MANY_LOGIN_ATTEMPTS` until the window passes; a successful sign-in clears the email's count.
 
 ### 1.4 `POST /auth/logout`
 
@@ -55,7 +55,22 @@ Revokes the current session if there is one and clears the cookie. Always return
 
 ### 1.5 `GET /auth/me`
 
-Returns the account of the current session (same shape as 1.2). In header mode it returns the `X-User-Id` user, with `email` and `full_name` null when the account has no stored row.
+Returns the account of the current session: `user_id`, `email`, `full_name`, `auth_mode`, `email_verified`. In header mode it returns the `X-User-Id` user, with `email` and `full_name` null when the account has no stored row.
+
+### 1.6 Account lifecycle
+
+Emailed links point to `FRONTEND_URL` (`/verify-email?token=` and `/reset-password?token=`). Tokens are random, single-use, stored as SHA-256 hashes, and expire after `VERIFICATION_TOKEN_HOURS` (24) or `RESET_TOKEN_MINUTES` (60); issuing a token retires the earlier unused one of the same purpose. An unknown, used or expired token returns `400 INVALID_OR_EXPIRED_TOKEN`. At most `ACCOUNT_EMAILS_PER_HOUR` (3) verification or reset emails are sent per address per hour; further requests still answer `200`.
+
+| Method | Path | Body | Result |
+| :--- | :--- | :--- | :--- |
+| GET | `/auth/config` | — | `{registration_mode, email_verification_required}` |
+| POST | `/auth/verify-email` | `{token}` | Marks the email verified, signs in, returns the account |
+| POST | `/auth/verify-email/resend` | `{email}` | Always `200 {"accepted": true}`; sends a link only to an unverified account |
+| POST | `/auth/password/forgot` | `{email}` | Always `200 {"accepted": true}`; sends a link only to an existing password account |
+| POST | `/auth/password/reset` | `{token, password}` | Sets the password, marks the email verified, revokes every session, signs this browser in |
+| POST | `/account/password` | `{current_password, new_password}` | `403 INCORRECT_PASSWORD` on a wrong current password; revokes every other session |
+| GET | `/account/export` | — | `application/zip` with the account, preferences, wardrobe, outfits, ratings, wear logs and live images |
+| POST | `/account/delete` | `{password}` | `403 INCORRECT_PASSWORD` on a wrong password. Deletes every stored object, then every row owned by the user, and clears the cookie; if storage cannot be cleaned, returns `503 ACCOUNT_DELETION_FAILED` and deletes no rows |
 
 ## 2. Ingestion API
 
@@ -578,6 +593,10 @@ All `message` values below are normative user-facing Vietnamese copy.
 | `EMAIL_UNAVAILABLE` | 409 | `Email này không dùng được để đăng ký. Vui lòng dùng email khác.` |
 | `TOO_MANY_LOGIN_ATTEMPTS` | 429 | `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút.` |
 | `CROSS_SITE_REQUEST` | 403 | `Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.` |
+| `EMAIL_NOT_VERIFIED` | 403 | `Vui lòng xác nhận email trước khi đăng nhập. Hãy kiểm tra hộp thư của bạn.` |
+| `INVALID_OR_EXPIRED_TOKEN` | 400 | `Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.` |
+| `INCORRECT_PASSWORD` | 403 | `Mật khẩu hiện tại không đúng.` |
+| `ACCOUNT_DELETION_FAILED` | 503 | `Chưa xóa được tài khoản vì hệ thống lưu trữ đang gặp sự cố. Vui lòng thử lại sau.` |
 | `QUOTA_EXCEEDED` | 429 | Per user: `Bạn đã dùng hết lượt cho hôm nay. Vui lòng quay lại vào ngày mai.` Service-wide: `Hệ thống đã đạt giới hạn sử dụng trong hôm nay. Vui lòng quay lại vào ngày mai.` |
 
 Application-wide exception handlers (`backend/app/main.py`) map infrastructure failures to these codes:

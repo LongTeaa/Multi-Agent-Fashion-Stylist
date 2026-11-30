@@ -44,6 +44,7 @@ usage_counters          (scope = user id or "global")
 | `email` | Unique, stored in lower case; null for header-mode development users |
 | `full_name` | Nullable string |
 | `password_hash` | Nullable Argon2id hash (up to 255 characters); an account without one cannot sign in |
+| `email_verified_at` | Nullable UTC datetime; required to sign in when `EMAIL_VERIFICATION_REQUIRED` is true. Migration `0017` set it for every account that already had a password |
 | `created_at`, `updated_at` | UTC datetime |
 
 ### 3.2 `user_preferences`
@@ -233,6 +234,19 @@ same transaction, then deleted; a manifest is removed only after its object is g
 | `token_hash` | Unique SHA-256 hex digest (64 characters) of the cookie token; the token itself is never stored |
 | `created_at`, `expires_at` | UTC datetime; a session is valid only before `expires_at` |
 | `revoked_at` | Nullable UTC datetime set on sign-out or credential reset |
+
+### 3.18.1 `account_tokens`
+
+| Field | Type/constraint |
+| :--- | :--- |
+| `id` | Primary-key UUID string |
+| `user_id` | Foreign key to `users.id`; indexed with `purpose` |
+| `purpose` | `verify_email` or `reset_password` |
+| `token_hash` | Unique SHA-256 hex digest of the emailed token |
+| `created_at`, `expires_at` | UTC datetime |
+| `used_at` | Nullable UTC datetime; set when the token is consumed or retired by a newer token |
+
+Deleting an account removes every row with its `user_id` in every table, its `usage_counters` rows and the `users` row, after removing every storage object referenced by its `media_assets` and `orphan_media_cleanups` rows.
 
 ### 3.19 `invite_codes`
 

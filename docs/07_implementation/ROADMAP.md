@@ -7,8 +7,8 @@ This is the active roadmap. The completed MVP roadmap (Phases 1–7) is archived
 | Field | Value |
 | :--- | :--- |
 | Baseline | MVP Phases 1–7 and advisor stages 1–6 complete; `main` at the merge of PR #11 |
-| Active phases | Phase 2 — Public Deployment (approved 2026-11-20; not started). |
-| Completed phases | Phase 7 — Interface Polish Before Deployment (approved and complete 2026-11-26). Phase 1 — Live-Provider Ingestion Evaluation (approved 2026-11-19; complete 2026-11-25). Phase 3 — Try-On Provider Spike (approved 2026-11-20; complete 2026-11-22). Phase 4 — Switch Try-On to FLUX VTO (approved 2026-11-22; complete 2026-11-22, merged in PR #17). Phase 5 — Gemini Detector with YOLO-World Fallback (approved and complete 2026-11-25). Phase 6 — Live Multi-Agent Benchmark (recorded after the fact, complete 2026-11-25, PR #21 and #22). |
+| Active phases | Phase 2 — Public Deployment (approved 2026-11-20; in progress, code items done 2026-11-30). |
+| Completed phases | Phase 9 — Account Lifecycle (requested and complete 2026-11-30). Phase 8 — Public Landing Page (requested 2026-11-30, upgraded and complete the same day). Phase 7 — Interface Polish Before Deployment (approved and complete 2026-11-26). Phase 1 — Live-Provider Ingestion Evaluation (approved 2026-11-19; complete 2026-11-25). Phase 3 — Try-On Provider Spike (approved 2026-11-20; complete 2026-11-22). Phase 4 — Switch Try-On to FLUX VTO (approved 2026-11-22; complete 2026-11-22, merged in PR #17). Phase 5 — Gemini Detector with YOLO-World Fallback (approved and complete 2026-11-25). Phase 6 — Live Multi-Agent Benchmark (recorded after the fact, complete 2026-11-25, PR #21 and #22). |
 | Open alignment items | `ALIGNMENT_BACKLOG.md` |
 
 Until a phase is approved, agents MUST NOT start feature work. Documentation alignment from `ALIGNMENT_BACKLOG.md` MAY proceed.
@@ -335,3 +335,74 @@ cd frontend; npx vitest run; npx tsc --noEmit; cd ..
 - **INVARIANT:** `CURRENT_STATE.md` reflects the actual active phase and latest passing command.
 - **INVARIANT:** External API credentials are not required for default phase verification.
 - **INVARIANT:** A phase MUST NOT add shopping, affiliate, social-network, or 3D body-scanning features unless the thesis scope is changed first.
+
+## Phase 8 — Public Landing Page
+
+**Status:** Requested by the owner on 2026-11-30 ("a landing page that looks truly professional"). Completed the same day: `frontend/src/app/welcome/page.tsx` and `frontend/src/components/landing/LandingSections.tsx`; checked in Chromium at 1280 px and 390 px (one `h1`, no horizontal overflow, no unlabelled links, questions open from the keyboard); tests in `frontend/src/__tests__/landingPage.test.tsx`. Recommendation, scoring, ingestion and API behavior MUST NOT change in this phase.
+
+**Goal:** Give visitors of the public domain a landing page that explains the product, how it works and how data is handled, and leads to sign-in or invite-code registration, instead of an immediate sign-in form. Serves the "Hiện thực và Triển khai" chapter and the first impression of the pilot and the defense demonstration.
+
+**Specification files:**
+
+- `../01_product/PRD_MVP.md` sections 2–3 (objectives and scope: no shopping, affiliate or social features).
+- `../02_architecture/MULTI_AGENT_SPEC.md` (the five agents the page describes) and `frontend/src/components/chat/RecommendationView.tsx` (their Vietnamese labels).
+- `../../AGENTS.md` section 3 (UI copy rules) and the privacy page `frontend/src/app/privacy/page.tsx`.
+
+**Checklist:**
+
+- [x] Public static page `/welcome` with hero, how it works, features, the five-agent pipeline, principles, questions and answers, and a closing call to action. Every statement describes current behavior; no invented figures, testimonials or partner logos.
+- [x] In session mode, a signed-out visit to `/` opens `/welcome`; other protected pages still go to sign-in.
+- [x] Check the page at 1280 px and 390 px: one `h1`, no horizontal overflow, labelled links and controls, keyboard-reachable questions.
+- [x] Frontend tests for the page content and the `/` redirect.
+- [x] Reopened 2026-11-30 (owner: "not wow yet"): a more striking page with an interactive walkthrough of one recommendation, motion that respects `prefers-reduced-motion`, and real product imagery; the same truthfulness rules apply. Done the same day: `StylistDemo` plays one recommendation for three occasions over a 12-item sample wardrobe of CC0 photos (`frontend/public/images/wardrobe/SOURCE.md`) and is labelled as an illustration; rotating occasion in the hero, floating garment tiles, occasion marquee, product facts; all looping motion stops under `prefers-reduced-motion`. Checked in a production build at 1280 px and 390 px with no console errors.
+
+**Acceptance criteria:**
+
+- No user-facing string on the page contains "AI"; no decorative emoji.
+- The page renders without calling the API and is prerendered as static content.
+- The existing frontend suite passes.
+
+**Executable Commands:**
+
+```powershell
+cd frontend; npx vitest run; npx tsc --noEmit; npm run build; cd ..
+./scripts/verify_documentation.ps1
+```
+
+## Phase 9 — Account Lifecycle
+
+**Status:** Requested by the owner on 2026-11-30 as the first step from pilot towards a production product. Agent-chosen defaults, open to change: generic SMTP email (any provider), email verification required for new password accounts, single-use tokens valid 24 hours for verification and 60 minutes for password reset, verification and reset emails limited to 3 per email per hour, and account deletion confirmed with the password.
+
+**Goal:** People manage their own accounts end to end: confirm their email, recover a forgotten password, change it, download their data, and delete the account with all its data and images, without operator help. Registration can be switched from invite-only to open by configuration.
+
+**Specification files:**
+
+- `../01_product/PRD_MVP.md` section 3 (moves email password reset and self-registration into scope); updated by this phase.
+- `../05_api/API_CONTRACT.md` section 1 (identity and auth endpoints); updated by this phase.
+- `../04_data/DATA_SCHEMA.md` (`users`, new `account_tokens`); updated by this phase.
+- `frontend/src/app/privacy/page.tsx` (deletion and export wording); updated by this phase.
+
+**Checklist:**
+
+- [x] Settings: `REGISTRATION_MODE` (`invite` default, `open`), `EMAIL_VERIFICATION_REQUIRED` (default true), `EMAIL_BACKEND` (`console` for development, `smtp` required in production, `fake` for tests) with `SMTP_*` and `EMAIL_FROM`.
+- [x] Migration: `users.email_verified_at`, table `account_tokens` (hashed single-use tokens with purpose and expiry); existing password accounts are marked verified.
+- [x] Endpoints: auth configuration, email verification and resend, forgotten-password request and reset, password change, data export, account deletion. Requests that send email answer the same way whether or not the email exists and are rate-limited.
+- [x] Account deletion removes every row owned by the user and every stored object, and revokes all sessions; it fails without deleting anything if storage cannot be cleaned.
+- [x] Frontend: verification, forgotten-password and reset pages, an account page (password, export, deletion), and registration that follows the configured mode.
+- [x] Update the privacy notice, `.env` templates, the runbook and the tests.
+
+**Acceptance criteria:**
+
+- Tokens are stored only as hashes, are single-use and expire; a used or expired token is rejected.
+- After a password reset or change, other sessions are revoked.
+- After deletion, no row with the user's id and no object under `users/<id>/` remains, and signing in fails.
+- No response reveals whether an email is registered, except registration with a valid invite code as before.
+- The existing suites pass; no new test needs network access.
+
+**Executable Commands:**
+
+```powershell
+cd backend; python -m pytest tests/unit/test_account_service.py tests/integration/test_account_api.py -q; python -m pytest -q; cd ..
+cd frontend; npx vitest run; npx tsc --noEmit; cd ..
+./scripts/verify_documentation.ps1
+```

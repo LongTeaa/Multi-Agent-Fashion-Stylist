@@ -47,6 +47,12 @@ The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in
 
 The public page `/privacy` (`frontend/src/app/privacy/page.tsx`) names the services that receive data (Google Gemini, fal.ai FLUX VTO, Open-Meteo) and the 14-archive backup retention. Update it, and rebuild the `web` image, whenever `VISION_PROVIDER`, `CONTEXT_PROVIDER`, `TRYON_PROVIDER`, `WEATHER_PROVIDER` or `BACKUP_KEEP` changes.
 
+## Email
+
+Account emails (verification and password reset) go through any SMTP provider: set `EMAIL_BACKEND=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `EMAIL_FROM` in `.env.production`. Port 587 uses `SMTP_STARTTLS=true`; port 465 uses `SMTP_SSL=true` with `SMTP_STARTTLS=false`. Production refuses to start without SMTP. Use a sender address on your own domain and publish the provider's SPF and DKIM records, or messages land in spam.
+
+`REGISTRATION_MODE=invite` keeps sign-up behind invite codes; `open` lets anyone register with a verified email.
+
 ## Accounts
 
 Create an invite code (printed once; only its hash is stored):
