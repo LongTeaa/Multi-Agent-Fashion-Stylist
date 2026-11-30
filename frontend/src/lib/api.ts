@@ -38,7 +38,7 @@ import type {
 } from '@/types/wardrobe';
 import { generateUUIDv4 } from '@/lib/uuid';
 import { isSessionMode, redirectToSignIn } from '@/lib/auth';
-import type { Account, LoginPayload, RegisterPayload } from '@/types/auth';
+import type { Account, AuthConfig, LoginPayload, RegisterPayload, RegisterResult } from '@/types/auth';
 
 // Unset: local development API. Empty string: same origin, as in the production image,
 // where the reverse proxy serves the API under /api on the frontend's own domain.
@@ -262,12 +262,71 @@ export async function signIn(payload: LoginPayload): Promise<Account> {
   });
 }
 
-export async function registerAccount(payload: RegisterPayload): Promise<Account> {
-  return apiFetch<Account>(`${API_BASE_URL}/api/v1/auth/register`, {
+export async function registerAccount(payload: RegisterPayload): Promise<RegisterResult> {
+  return apiFetch<RegisterResult>(`${API_BASE_URL}/api/v1/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-User-Id': getStoredUserId() },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Whether registration needs an invite code and whether email is verified. */
+export async function getAuthConfig(): Promise<AuthConfig> {
+  return apiFetch<AuthConfig>(`${API_BASE_URL}/api/v1/auth/config`);
+}
+
+export async function verifyEmail(token: string): Promise<Account> {
+  return postJson<Account>('/api/v1/auth/verify-email', { token });
+}
+
+export async function resendVerification(email: string): Promise<void> {
+  await postJson<{ accepted: boolean }>('/api/v1/auth/verify-email/resend', { email });
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await postJson<{ accepted: boolean }>('/api/v1/auth/password/forgot', { email });
+}
+
+export async function resetPassword(token: string, password: string): Promise<Account> {
+  return postJson<Account>('/api/v1/auth/password/reset', { token, password });
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await postJson<{ accepted: boolean }>('/api/v1/account/password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  await postJson<{ accepted: boolean }>('/api/v1/account/delete', { password });
+}
+
+/** Download the account's data as a zip file. */
+export async function downloadAccountExport(): Promise<{ blob: Blob; filename: string }> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/api/v1/account/export`,
+      withIdentity({ headers: { 'X-User-Id': getStoredUserId() } })
+    );
+  } catch (err) {
+    throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.', 'NETWORK_ERROR', 0, err);
+  }
+  if (!response.ok) {
+    await handleResponse<never>(response);
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return { blob: await response.blob(), filename: match?.[1] ?? 'fashion-stylist-du-lieu.zip' };
 }
 
 export async function signOut(): Promise<void> {

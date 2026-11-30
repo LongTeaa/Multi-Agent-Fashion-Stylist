@@ -30,7 +30,7 @@ export function BrandMark({ className = '' }: { className?: string }) {
       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-paper transition-colors group-hover:bg-accent">
         <HangerIcon size={17} />
       </span>
-      <span className="display text-[1.2rem] leading-none">
+      <span className="display whitespace-nowrap text-[1.2rem] leading-none">
         Fashion <em className="not-italic text-accent">Stylist</em>
       </span>
     </Link>

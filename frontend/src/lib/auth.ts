@@ -16,6 +16,7 @@ export function isSessionMode(): boolean {
 export const SIGN_IN_PATH = '/login';
 export const REGISTER_PATH = '/register';
 export const DEFAULT_AFTER_SIGN_IN = '/chat';
+export const LANDING_PATH = '/welcome';
 
 /** Accept only same-site relative paths, so ?next= cannot send people to another site. */
 export function safeNextPath(value: string | null | undefined): string {
@@ -28,8 +29,20 @@ export function safeNextPath(value: string | null | undefined): string {
   return value;
 }
 
+export const FORGOT_PASSWORD_PATH = '/forgot-password';
+export const RESET_PASSWORD_PATH = '/reset-password';
+export const VERIFY_EMAIL_PATH = '/verify-email';
+const PUBLIC_ACCOUNT_PATHS = new Set([
+  SIGN_IN_PATH,
+  REGISTER_PATH,
+  FORGOT_PASSWORD_PATH,
+  RESET_PASSWORD_PATH,
+  VERIFY_EMAIL_PATH,
+]);
+
+/** Pages that work signed out, where a 401 must not trigger another redirect. */
 export function isAuthPage(pathname: string): boolean {
-  return pathname === SIGN_IN_PATH || pathname === REGISTER_PATH;
+  return PUBLIC_ACCOUNT_PATHS.has(pathname);
 }
 
 /** Send the browser to the sign-in page and come back to the current page afterwards. */
@@ -42,4 +55,16 @@ export function redirectToSignIn(): void {
   // client) and must drop all state that belonged to the expired session.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(`${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`);
+}
+
+/**
+ * Where a signed-out visitor goes: the landing page from the site root, the sign-in
+ * page (returning afterwards) from any other protected page.
+ */
+export function redirectSignedOut(): void {
+  if (typeof window !== 'undefined' && window.location.pathname === '/') {
+    window.location.replace(LANDING_PATH);
+    return;
+  }
+  redirectToSignIn();
 }

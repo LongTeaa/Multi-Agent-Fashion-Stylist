@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useAccount } from '@/components/auth/SessionGate';
 import { signOut } from '@/lib/api';
 import { SIGN_IN_PATH } from '@/lib/auth';
@@ -23,9 +24,16 @@ export function AccountMenu() {
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <span className="hidden max-w-[12rem] truncate text-sm text-muted lg:inline" title={account.email ?? undefined}>
+      <Link
+        href="/account"
+        className="hidden max-w-[12rem] truncate rounded-full px-2 py-1 text-sm text-muted hover:text-ink lg:inline"
+        title={account.email ?? undefined}
+      >
         {account.full_name || account.email}
-      </span>
+      </Link>
+      <Link href="/account" className="text-sm font-semibold text-ink-2 hover:text-ink lg:hidden">
+        Tài khoản
+      </Link>
       <button
         type="button"
         onClick={handleSignOut}

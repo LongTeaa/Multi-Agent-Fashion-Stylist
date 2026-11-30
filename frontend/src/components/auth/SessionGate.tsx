@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ApiError, getCurrentAccount } from '@/lib/api';
-import { isSessionMode, redirectToSignIn } from '@/lib/auth';
+import { isSessionMode, redirectSignedOut } from '@/lib/auth';
 import type { Account } from '@/types/auth';
 
 const AccountContext = createContext<Account | null>(null);
@@ -34,7 +34,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       .catch((err: unknown) => {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
-          redirectToSignIn();
+          redirectSignedOut();
           return;
         }
         setState({ status: 'failed' });

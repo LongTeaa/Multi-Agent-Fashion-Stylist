@@ -34,7 +34,8 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-2 pl-5">
               <li>
                 <strong>Tài khoản:</strong> email, tên hiển thị (nếu bạn nhập) và mật khẩu. Mật khẩu chỉ được lưu dưới
-                dạng mã băm, không ai đọc lại được.
+                dạng mã băm, không ai đọc lại được. Email được dùng để xác nhận tài khoản và gửi liên kết đặt lại mật
+                khẩu khi bạn yêu cầu, không dùng để gửi quảng cáo.
               </li>
               <li>
                 <strong>Ảnh tủ đồ:</strong> ảnh gốc bạn tải lên được tự động xóa sau khoảng một ngày. Hệ thống giữ ảnh
@@ -69,6 +70,10 @@ export default function PrivacyPage() {
               <li>
                 <strong>Open-Meteo:</strong> tên địa điểm bạn nhập, để lấy dự báo thời tiết. Không gửi ảnh.
               </li>
+              <li>
+                <strong>Dịch vụ gửi email:</strong> địa chỉ email của bạn và nội dung thư xác nhận tài khoản hoặc đặt lại
+                mật khẩu, chỉ khi hệ thống cần gửi các thư đó.
+              </li>
             </ul>
             <p>
               Các dịch vụ này xử lý dữ liệu theo điều khoản của họ. Ứng dụng không dùng dữ liệu của bạn cho quảng cáo và
@@ -98,10 +103,13 @@ export default function PrivacyPage() {
                 <strong>Ảnh toàn thân:</strong> xóa trong cửa sổ mặc thử. Ảnh đó và mọi ảnh mặc thử tạo từ nó đều bị xóa.
               </li>
               <li>
-                <strong>Toàn bộ tài khoản:</strong> liên hệ người đã gửi mã mời cho bạn. Nhóm thực hiện sẽ xóa tài khoản
-                cùng toàn bộ ảnh và dữ liệu đi kèm.
+                <strong>Toàn bộ tài khoản:</strong> vào trang Tài khoản, chọn Xóa tài khoản và nhập mật khẩu. Tài khoản
+                cùng toàn bộ ảnh, tủ đồ, bộ phối, đánh giá và lịch sử bị xóa ngay; không thể hoàn tác.
               </li>
             </ul>
+            <p>
+              Trước khi xóa, bạn có thể tải toàn bộ dữ liệu của mình về dạng tệp zip, cũng trong trang Tài khoản.
+            </p>
             <p>
               Hệ thống sao lưu mỗi đêm và giữ 14 bản gần nhất, nên dữ liệu đã xóa có thể còn trong bản sao lưu tối đa 14
               ngày trước khi biến mất hẳn.
