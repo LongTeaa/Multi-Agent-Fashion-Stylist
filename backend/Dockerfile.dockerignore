@@ -9,5 +9,6 @@
 !scripts/download_yolo_world_model.py
 !backend/scripts/create_invite_code.py
 !backend/scripts/set_user_credentials.py
+!backend/scripts/media_backup.py
 **/__pycache__
 **/*.pyc

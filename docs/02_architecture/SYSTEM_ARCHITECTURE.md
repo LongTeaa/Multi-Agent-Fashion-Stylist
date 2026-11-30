@@ -120,6 +120,7 @@ migrate: one-shot `alembic upgrade head` before the API starts
 - The browser uses one origin. The frontend image is built with an empty `NEXT_PUBLIC_API_URL`, so it calls `/api` on its own domain; private media requests carry same-origin credentials.
 - Only Caddy publishes ports. PostgreSQL, MinIO, the API and the frontend are reachable only on the internal Compose network. Caddy answers `/api/v1/system/*` with 404.
 - Identity: the production profile (`APP_ENV=production`) runs with `AUTH_MODE=session` and refuses to start otherwise. The API resolves the user from a server-side session cookie and rejects state-changing requests from other origins; the frontend image is built with `NEXT_PUBLIC_AUTH_MODE=session` and shows sign-in and invite-code registration pages. Work that calls paid providers is metered against daily per-user and service-wide quotas before the call.
+- Backups: `deploy/backup.sh` archives a `pg_dump` and the objects referenced by live `media_assets` rows, with checksums and a row-count manifest; `deploy/restore.sh` restores into a clean environment and checks the counts. Archives are copied off the server (`../../deploy/README.md`).
 - The API MUST run as a single process: ingestion runs as an in-process background task and the cleanup scheduler runs inside the API.
 - Named volumes hold the database, object storage, the detector model and Caddy's certificates. Images run as non-root users, and the backend image installs dependencies pinned by `backend/constraints.txt`.
 

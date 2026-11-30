@@ -23,6 +23,7 @@ coverage/
 frontend/test-results/
 
 # Runtime data
+backups/
 data/*.db
 data/*.db-*
 data/*.sqlite

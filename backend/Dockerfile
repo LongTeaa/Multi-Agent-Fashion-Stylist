@@ -31,7 +31,8 @@ COPY --chown=app:app backend/migrations ./migrations
 COPY --chown=app:app backend/app ./app
 COPY --chown=app:app backend/models/fashion_clip_features.npy ./models/
 COPY --chown=app:app scripts/download_yolo_world_model.py /app/scripts/
-COPY --chown=app:app backend/scripts/create_invite_code.py backend/scripts/set_user_credentials.py ./scripts/
+COPY --chown=app:app backend/scripts/create_invite_code.py backend/scripts/set_user_credentials.py \
+    backend/scripts/media_backup.py ./scripts/
 
 USER app
 

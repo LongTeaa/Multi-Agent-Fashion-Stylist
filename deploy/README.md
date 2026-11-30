@@ -13,7 +13,7 @@
 
 The browser talks to one origin. Caddy sends `/api/*` to the API, answers `/api/v1/system/*` with 404, and sends everything else to the frontend.
 
-The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in with an email and password, and new accounts need an invite code. Daily quotas from `.env.production` cap paid provider work per person and for the whole service. Before inviting the pilot group, set up and test the backups (Phase 2 of `docs/07_implementation/ROADMAP.md`).
+The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in with an email and password, and new accounts need an invite code. Daily quotas from `.env.production` cap paid provider work per person and for the whole service. Schedule the nightly backup below before inviting the pilot group.
 
 ## First start
 
@@ -59,6 +59,34 @@ docker compose --env-file .env.production -f compose.prod.yaml exec api \
   python scripts/set_user_credentials.py --user-id <uuid> --email demo@example.com
 ```
 
+## Backups
+
+`deploy/backup.sh` writes `backups/fashion-stylist-<UTC time>.tar` (git-ignored) with:
+
+- `database.dump`: `pg_dump` in custom format;
+- `media.tar`: every object referenced by a live `media_assets` row, read through the API's storage adapter, with a SHA-256 index (`backend/scripts/media_backup.py`);
+- `manifest.txt`: time, Alembic revision and row counts; `SHA256SUMS` for the two data files.
+
+By default it stops the `api` service for the few seconds the dump and media export take, so both describe the same moment; `--online` skips the stop. It fails, and writes no archive, if a referenced object is missing. It keeps the newest `BACKUP_KEEP` archives (default 14).
+
+Run it nightly and copy each archive off the server, since a backup on the same disk does not survive the loss of the VPS:
+
+```cron
+30 3 * * * cd /opt/fashion-stylist && deploy/backup.sh >> backups/backup.log 2>&1 && rclone copy backups remote:fashion-stylist-backups --include "*.tar"
+```
+
+`rclone` is one option (any S3, Google Drive or SFTP remote); `scp` to another machine also works. The archives contain personal photos and password hashes: keep the remote private.
+
+## Restore
+
+On a clean environment (a new server, or after `down -v`), with `.env.production` in place:
+
+```sh
+deploy/restore.sh backups/fashion-stylist-<time>.tar
+```
+
+The script verifies the checksums, starts PostgreSQL and MinIO, refuses to continue if the database already has users (pass `--force` to replace them), restores the dump with `pg_restore --clean --single-transaction`, writes the media back, starts the whole stack (`migrate` upgrades an older backup to the current schema) and compares the row counts with the manifest. Sessions in the backup stay valid, so people remain signed in.
+
 ## Routine operations
 
 | Task | Command (prefix `docker compose --env-file .env.production -f compose.prod.yaml`) |
@@ -67,6 +95,7 @@ docker compose --env-file .env.production -f compose.prod.yaml exec api \
 | Follow logs | `logs -f api web caddy` |
 | Status and health | `ps` |
 | PostgreSQL shell | `exec postgres psql -U "$POSTGRES_USER" "$POSTGRES_DB"` |
+| Back up now | `deploy/backup.sh` (run from the repository root, not through compose) |
 
 Logs rotate at 10 MB, five files per service. Memory limits: API 3 GB, PostgreSQL and MinIO 1 GB each, frontend 768 MB, Caddy 256 MB.
 
