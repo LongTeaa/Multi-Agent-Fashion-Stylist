@@ -1,0 +1,13 @@
+# Build context is the repository root; only the frontend sources are sent.
+*
+!frontend/
+frontend/node_modules
+frontend/.next
+frontend/test-results
+frontend/playwright-report
+frontend/e2e
+frontend/**/*.test.ts
+frontend/**/*.test.tsx
+frontend/src/__tests__
+frontend/tsconfig.tsbuildinfo
+frontend/.env*

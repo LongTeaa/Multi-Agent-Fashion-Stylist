@@ -38,7 +38,9 @@ import type {
 } from '@/types/wardrobe';
 import { generateUUIDv4 } from '@/lib/uuid';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// Unset: local development API. Empty string: same origin, as in the production image,
+// where the reverse proxy serves the API under /api on the frontend's own domain.
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 const USER_STORAGE_KEY = 'fashion_stylist_user_id';
 const SESSION_STORAGE_KEY = 'fashion_stylist_session_id';
 
