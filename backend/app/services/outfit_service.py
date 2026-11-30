@@ -21,6 +21,7 @@ from app.models.entities import (
     OutfitSlotRole,
     Rating,
     RatingSource,
+    User,
     UserPreference,
     WardrobeCategory,
     WardrobeItem,
@@ -658,6 +659,12 @@ def record_outfit_rating(
 
     for attempt in range(max_attempts):
         try:
+            # Serialize rating writes per user. The count and learned weights below are
+            # read-modify-write; PostgreSQL runs concurrent transactions in parallel, so
+            # without this row lock one of two simultaneous ratings would be lost.
+            # Reads after the lock see every rating committed before it was granted.
+            session.execute(update(User).where(User.id == user_id).values(id=User.id))
+
             # 2. Check existing rating
             rating = session.exec(
                 select(Rating).where(
