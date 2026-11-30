@@ -68,7 +68,7 @@ python backend/scripts/evaluate_live_ingestion.py --score data/fixtures/live_ing
 
 ## Phase 2 — Public Deployment
 
-**Status:** Approved by the owner on 2026-11-20, with the proposed defaults for the authentication method, sign-up policy, and hosting topology. Still open, and owned by the owner: the VPS provider and domain, and the daily quota values. The first checklist item is complete only when those are recorded here.
+**Status:** Approved by the owner on 2026-11-20, with the proposed defaults for the authentication method, sign-up policy, and hosting topology. On 2026-11-30 the owner chose the host size: one Linux VPS with 4 vCPU and 8 GB RAM, rented monthly, running the whole system (reverse proxy, frontend, API, PostgreSQL, MinIO) with Docker Compose. Also on 2026-11-30 the owner decided to move the application database from SQLite to PostgreSQL before deployment. Still open, and owned by the owner: the VPS provider and region, the domain, and the daily quota values. The first checklist item is complete only when those are recorded here.
 
 **Goal:** Run the application on a public HTTPS URL where each person signs in to a private account, provider spending is capped, and data survives restarts and can be restored. This lets a small pilot group of real users produce the usage, rating, and latency evidence for thesis chapter 6.1 ("Trải nghiệm người dùng", "Tốc độ phản hồi") and gives the report a real "Hiện thực và Triển khai" chapter. Recommendation, scoring, and ingestion behavior MUST NOT change in this phase.
 
@@ -86,8 +86,9 @@ python backend/scripts/evaluate_live_ingestion.py --score data/fixtures/live_ing
 - [ ] Record the owner decisions in this phase before implementation:
   - The authentication method. Proposed default: email and password with an Argon2 or bcrypt hash, and an opaque server-side session in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. No third-party identity provider, so automated tests stay offline.
   - Sign-up policy. Proposed default: invite codes only during the pilot.
-  - The hosting target and domain. Proposed default: one Linux VPS running Docker Compose behind a reverse proxy with automatic TLS. Serverless hosting does not fit, because SQLite, object storage, and the YOLO-World ONNX model need a persistent disk.
+  - The hosting target and domain. Decided 2026-11-30: one Linux VPS (4 vCPU, 8 GB RAM, monthly rental) running Docker Compose behind a reverse proxy with automatic TLS. Serverless hosting does not fit, because the database, object storage, and the YOLO-World ONNX model need a persistent disk. Provider, region, and domain are still open.
   - Daily quota values for chat, ingestion images, and try-on renders.
+- [x] Move the application database to PostgreSQL 16 (owner decision 2026-11-30; done 2026-11-30 on branch `feat/postgresql`: 990 passed on SQLite, 984 passed and 6 `sqlite_only` skipped on PostgreSQL 16.15, and a copy of the development database moved with 929 rows). The one Alembic chain MUST run on PostgreSQL and SQLite; the default offline suite stays on SQLite and the full suite MUST also pass with `TEST_POSTGRES_URL` set. Existing SQLite data moves with `backend/scripts/copy_database.py`. Update `SYSTEM_ARCHITECTURE.md`, `DATA_SCHEMA.md`, `OBJECT_STORAGE_SPEC.md` and `TEST_STRATEGY.md`, and close any gap PostgreSQL exposes (for example column widths that SQLite ignored).
 - [ ] Update `PRD_MVP.md`, `API_CONTRACT.md`, `DATA_SCHEMA.md`, and `SYSTEM_ARCHITECTURE.md` with the decisions above, before the code that depends on them.
 - [ ] Add an Alembic migration for password credentials, sessions (stored as a token hash with expiry and revocation), and per-user daily usage counters. Existing users and their wardrobes MUST be preserved. Demo users MUST get credentials through a seed script, never through committed secrets.
 - [ ] Add `register` (requires an invite code), `login`, `logout`, and `me` endpoints. Login MUST be rate-limited. Error messages MUST NOT reveal whether an email exists.
@@ -96,13 +97,13 @@ python backend/scripts/evaluate_live_ingestion.py --score data/fixtures/live_ing
 - [ ] Frontend: add sign-in and invite-code sign-up pages. Send credentialed requests and stop generating a `localStorage` user UUID in `session` mode. Private media loading MUST keep working with the cookie. Redirect to sign-in on `401`. Copy is in Vietnamese and follows the UI copy rules in `AGENTS.md`.
 - [ ] Enforce per-user daily quotas on chat requests that call the context or explanation provider, on ingestion images, and on try-on renders. Add a global daily cap per provider. An exceeded quota returns `429` with a Vietnamese message and makes no provider call. Requests that use the deterministic fallback alone MAY stay unmetered.
 - [ ] Close the review items that matter once the API is public: `ProviderError` details that leak internals, and avatar uploads that read the whole file before the size check (`CURRENT_STATE.md`, older open items).
-- [ ] Add a backend Dockerfile (Python 3.11, non-root, health check on `/health`), a frontend Dockerfile (production Next.js build), and a `compose.prod.yaml` with the reverse proxy and named volumes for the database, object storage, and detector model. Secrets come only from an untracked environment file. Configure SQLite for one writer process with WAL mode.
+- [ ] Add a backend Dockerfile (Python 3.11, non-root, health check on `/health`), a frontend Dockerfile (production Next.js build), and a `compose.prod.yaml` with the reverse proxy and named volumes for the database, object storage, and detector model. Secrets come only from an untracked environment file. PostgreSQL runs as a Compose service on a named volume and is reachable only on the internal Compose network.
 - [ ] Production hardening:
   - CORS limited to the deployed origin;
   - interactive API docs disabled or protected;
   - security headers set by the reverse proxy;
   - logs that contain no secrets, raw images, or user query text beyond what debugging requires.
-- [ ] Add a backup script for the SQLite database (online backup API) and object storage. Restore it into a clean environment once, and record the result.
+- [ ] Add a backup script for the PostgreSQL database (`pg_dump` custom format) and object storage. Restore it into a clean environment once, and record the result.
 - [ ] Add a short Vietnamese privacy notice in the app: what is stored (wardrobe photos, avatar photos, ratings), which external providers receive images, and how to delete items and avatars.
 - [ ] Deploy, then run the golden scenario manually on the public URL with two pilot accounts, including a cross-account access attempt. Record it in `docs/archive/reports/DEPLOYMENT_SMOKE_<date>.md` with screenshots and measured p95 chat latency.
 

@@ -15,6 +15,8 @@ New dated reviews, audits, spike reports, and live-test reports SHOULD be added 
 
 | File | Date | Content |
 | :--- | :--- | :--- |
+| [PRE_DEPLOYMENT_REVIEW_2026-11-30.md](reports/PRE_DEPLOYMENT_REVIEW_2026-11-30.md) | 2026-11-30 | Addendum: blocking work on the event loop, unpinned backend dependencies, same-origin build, public demo identifiers, and the SQLite versus PostgreSQL decision |
+| [PRE_DEPLOYMENT_REVIEW_2026-11-27.md](reports/PRE_DEPLOYMENT_REVIEW_2026-11-27.md) | 2026-11-27 | Public pilot blockers, photo handling and try-on findings, package inspection, and fresh backend, frontend and browser verification |
 | `reports/ADVERSARIAL_AUDIT_2026-09-17.md` | 2026-09-17 | Adversarial audit with a BLOCKED verdict (5 critical, 15 major findings). Its findings were not re-verified one by one when archived; later reviews describe the subsequent state (Vietnamese) |
 | `reports/LIVE_TEST_ISSUES_2026-09-20.md` | 2026-09-20 | Issues found while testing with live providers (Vietnamese) |
 | `reports/PROJECT_REVIEW_2026-11-02.md` | 2026-11-02 | Repository review: 3 P1 and 9 P2 findings |
