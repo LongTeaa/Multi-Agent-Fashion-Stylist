@@ -1,0 +1,169 @@
+# Production stack for one VPS. Run from the repository root:
+#   docker compose --env-file .env.production -f compose.prod.yaml up -d --build
+# Copy .env.production.example to .env.production (untracked) and fill it in first.
+# Only Caddy publishes ports; PostgreSQL, MinIO and the API stay on the internal network.
+# deploy/README.md describes the first start, the detector model and backups.
+
+name: fashion-stylist-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api-environment: &api-environment
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?POSTGRES_USER must be set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB must be set}
+  FRONTEND_URL: https://${SITE_DOMAIN:?SITE_DOMAIN must be set}
+  CORS_ORIGINS: '["https://${SITE_DOMAIN}"]'
+  OBJECT_STORAGE_BACKEND: minio
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_SECURE: "false"
+  YOLO_WORLD_MODEL_PATH: /models/yolov8s-worldv2.onnx
+
+x-api-build: &api-build
+  context: .
+  dockerfile: backend/Dockerfile
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN must be set}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: fashion-stylist-web:latest
+    restart: unless-stopped
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  api:
+    build: *api-build
+    image: fashion-stylist-api:latest
+    env_file: .env.production
+    environment: *api-environment
+    volumes:
+      - detector-models:/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 3g
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  migrate:
+    build: *api-build
+    image: fashion-stylist-api:latest
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env.production
+    environment: *api-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  postgres:
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    shm_size: 256m
+    restart: unless-stopped
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY must be set}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY must be set}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  minio-init:
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET_WARDROBE: ${MINIO_BUCKET_WARDROBE:-wardrobe-private}
+      MINIO_BUCKET_THUMBNAILS: ${MINIO_BUCKET_THUMBNAILS:-wardrobe-thumbnails}
+      MINIO_BUCKET_TRYON: ${MINIO_BUCKET_TRYON:-tryon-private}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${MINIO_BUCKET_WARDROBE}"
+        mc mb --ignore-existing "local/$${MINIO_BUCKET_THUMBNAILS}"
+        mc mb --ignore-existing "local/$${MINIO_BUCKET_TRYON}"
+        mc anonymous set none "local/$${MINIO_BUCKET_WARDROBE}"
+        mc anonymous set none "local/$${MINIO_BUCKET_THUMBNAILS}"
+        mc anonymous set none "local/$${MINIO_BUCKET_TRYON}"
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+volumes:
+  postgres-data:
+  minio-data:
+  detector-models:
+  caddy-data:
+  caddy-config:

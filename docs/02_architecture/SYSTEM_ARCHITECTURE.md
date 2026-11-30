@@ -104,6 +104,22 @@ Defaults MUST keep every external provider fake or disabled, so that a fresh che
 
 The complete object-storage contract is defined in `../04_data/OBJECT_STORAGE_SPEC.md`.
 
+### 7.1 Deployment Topology
+
+Production runs on one Linux VPS (4 vCPU, 8 GB RAM; owner decision 2026-11-30) with `compose.prod.yaml`, whose settings come from the untracked `.env.production` (template `.env.production.example`). The operator runbook is `../../deploy/README.md`.
+
+```text
+Internet --HTTPS--> Caddy (automatic TLS, security headers, 110 MB request bodies)
+                      |-- /api/*  --> api: FastAPI, one Uvicorn worker --> postgres, minio
+                      |-- /*      --> web: Next.js standalone server
+migrate: one-shot `alembic upgrade head` before the API starts
+```
+
+- The browser uses one origin. The frontend image is built with an empty `NEXT_PUBLIC_API_URL`, so it calls `/api` on its own domain; private media requests carry same-origin credentials.
+- Only Caddy publishes ports. PostgreSQL, MinIO, the API and the frontend are reachable only on the internal Compose network. Caddy answers `/api/v1/system/*` with 404.
+- The API MUST run as a single process: ingestion runs as an in-process background task and the cleanup scheduler runs inside the API.
+- Named volumes hold the database, object storage, the detector model and Caddy's certificates. Images run as non-root users, and the backend image installs dependencies pinned by `backend/constraints.txt`.
+
 ## 8. Reliability Behavior
 
 | Failure | Required behavior |

@@ -1,0 +1,38 @@
+# Reverse proxy for compose.prod.yaml. Caddy obtains and renews the TLS certificate
+# for SITE_DOMAIN automatically; "localhost" uses Caddy's local CA for a rehearsal.
+# The browser sees one origin: /api/* goes to the API, everything else to Next.js.
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /api/* {
+		# Operational routes stay internal.
+		@operational path /api/v1/system/*
+		respond @operational 404
+
+		# Ingestion accepts ten images of up to 10 MB in one request.
+		request_body {
+			max_size 110MB
+		}
+
+		reverse_proxy api:8000 {
+			# Try-on waits up to TRYON_TIMEOUT_SECONDS (90 s) for the provider.
+			transport http {
+				response_header_timeout 150s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
