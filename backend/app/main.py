@@ -16,6 +16,10 @@ from app.api.v1.router import api_router
 from app.core.config import (
     get_settings,
     validate_auth_configuration,
+    validate_context_provider_configuration,
+    validate_detector_configuration,
+    validate_weather_provider_configuration,
+    warn_if_detector_model_missing,
     validate_image_provider_configuration,
     validate_vision_provider_configuration,
 )
@@ -24,6 +28,8 @@ from app.repositories.object_storage import ObjectNotFoundError, ObjectStorageEr
 from app.schemas.common import AppException, CrossSiteRequestError
 
 from app.services.cleanup_scheduler import start_cleanup_scheduler, stop_cleanup_scheduler
+from app.services.ingestion_service import fail_interrupted_batches
+from sqlmodel import Session
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +41,16 @@ async def lifespan(_: FastAPI):
     validate_auth_configuration(settings)
     validate_vision_provider_configuration(settings)
     validate_image_provider_configuration(settings)
+    # Fail at startup rather than on the first request that needs the provider.
+    validate_detector_configuration(settings)
+    validate_context_provider_configuration(settings)
+    validate_weather_provider_configuration(settings)
+    warn_if_detector_model_missing(settings)
     validate_database_schema_revision(get_engine())
+    with Session(get_engine()) as session:
+        interrupted = fail_interrupted_batches(session)
+    if interrupted:
+        logger.warning("Marked %d ingestion batch(es) interrupted by the restart as failed.", interrupted)
 
     if settings.cleanup_scheduler_enabled:
         start_cleanup_scheduler(interval_seconds=settings.cleanup_interval_seconds)

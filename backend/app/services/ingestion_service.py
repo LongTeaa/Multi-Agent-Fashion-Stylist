@@ -1193,3 +1193,24 @@ def update_detection_crop(
         # Committed manifests ensure failed uploads converge through cleanup.
         raise
     return get_batch_review(session=session, batch_id=batch_id, user_id=user_id)
+
+
+INTERRUPTED_WARNING = "Quá trình xử lý bị gián đoạn khi hệ thống khởi động lại. Vui lòng tải ảnh lên lại."
+
+
+def fail_interrupted_batches(session: Session) -> int:
+    """Mark batches left ``processing`` by a restart as ``failed``; return how many.
+
+    Ingestion runs as an in-process background task and the API runs one process,
+    so at startup no batch can still be processing. Their originals expire with the
+    batch and are removed by the cleanup scheduler.
+    """
+    stuck = session.exec(
+        select(IngestionBatch).where(IngestionBatch.status == IngestionStatus.PROCESSING)
+    ).all()
+    for batch in stuck:
+        batch.status = IngestionStatus.FAILED
+        batch.quality_warnings = [*(batch.quality_warnings or []), INTERRUPTED_WARNING]
+        session.add(batch)
+    session.commit()
+    return len(stuck)

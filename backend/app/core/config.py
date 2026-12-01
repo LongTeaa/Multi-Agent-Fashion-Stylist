@@ -278,3 +278,25 @@ def validate_image_provider_configuration(settings: Settings) -> None:
         raise ValueError("IMAGE_PROVIDER is enabled but IMAGE_MODEL is not configured.")
     if settings.image_provider == "gemini" and not settings.get_gemini_api_keys():
         raise ValueError("IMAGE_PROVIDER is set to 'gemini' but GEMINI_API_KEY is not configured.")
+
+
+def warn_if_detector_model_missing(settings: Settings) -> bool:
+    """Log a warning when YOLO-World is configured but its ONNX file is absent; return True then.
+
+    The model is downloaded into its volume after the first start (deploy/README.md), so a
+    missing file is reported instead of refusing to start.
+    """
+    import logging
+
+    from app.services.yolo_world_detector import resolve_yolo_model_path
+
+    backend = settings.vision_provider if settings.detector_backend == "auto" else settings.detector_backend
+    needs_model = backend == "yolo_world" or (backend == "gemini" and settings.detector_fallback_backend == "yolo_world")
+    if not needs_model or resolve_yolo_model_path(settings.yolo_world_model_path).is_file():
+        return False
+    logging.getLogger(__name__).warning(
+        "YOLO-World model %s is missing: %s",
+        settings.yolo_world_model_path,
+        "the Gemini detector runs without a fallback" if backend == "gemini" else "detection falls back to Gemini",
+    )
+    return True

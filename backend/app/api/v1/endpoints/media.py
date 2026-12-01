@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, Response
 from sqlmodel import Session
 
 from app.core.dependencies import get_current_user_id, get_db_session, get_object_storage
-from app.models.entities import MediaAsset
+from app.models.entities import MediaAsset, MediaKind
 from app.repositories.object_storage import ObjectNotFoundError, ObjectStorage
 from app.schemas.common import ForbiddenAssetError, ItemNotFoundError, ValidationError
 
@@ -47,5 +47,14 @@ def get_media_asset(
     return Response(
         content=content,
         media_type=media_asset.mime_type,
-        headers={"Cache-Control": "private, max-age=3600"},
+        headers={"Cache-Control": cache_control_for(media_asset.kind)},
     )
+
+
+# Avatars, try-on renders and moodboards show or derive from a person's likeness:
+# no browser copy may outlive their deletion or a sign-out on a shared device.
+_UNCACHED_KINDS = frozenset({MediaKind.TRYON, MediaKind.MOODBOARD})
+
+
+def cache_control_for(kind: MediaKind) -> str:
+    return "no-store" if kind in _UNCACHED_KINDS else "private, max-age=3600"

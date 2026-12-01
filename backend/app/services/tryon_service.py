@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Literal, cast
 
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import and_
+from sqlalchemy import and_, update
 from sqlalchemy import delete as sa_delete
 from sqlmodel import Session, select
 
@@ -33,6 +33,7 @@ from app.models.entities import (
 )
 from app.repositories.object_storage import ObjectNotFoundError, ObjectStorage
 from app.schemas.common import (
+    AvatarCheckUnavailableError,
     ForbiddenAssetError,
     ItemNotFoundError,
     OutfitNotFoundError,
@@ -179,26 +180,24 @@ def create_user_avatar(
     except Exception as err:
         raise ValidationError(message="Định dạng ảnh không hợp lệ hoặc tệp bị hỏng.") from err
 
-    if detector is not None:
-        try:
-            detection = detector.detect(upload.raw_bytes)
-            input_kind_val = getattr(detection.input_kind, "value", str(detection.input_kind))
-            has_person = (
-                detection.person_box is not None
-                or input_kind_val == InputKind.WORN_OUTFIT.value
-                or any(
-                    getattr(b, "label", "").strip().lower() in PERSON_LABELS
-                    for b in detection.boxes
-                )
-            )
-            if not has_person:
-                raise ValidationError(
-                    message="Không phát hiện người hoặc toàn thân trong ảnh. Vui lòng chụp rõ toàn bộ người."
-                )
-        except ValidationError:
-            raise
-        except Exception as det_err:
-            logger.warning("Detector error during avatar person validation: %s", det_err)
+    # API contract 8.4: a personal photo is stored only after the person check ran.
+    if detector is None:
+        raise AvatarCheckUnavailableError()
+    try:
+        detection = detector.detect(upload.raw_bytes)
+    except Exception as det_err:
+        logger.warning("Avatar person check failed; the photo is not stored: %s", type(det_err).__name__)
+        raise AvatarCheckUnavailableError() from det_err
+    input_kind_val = getattr(detection.input_kind, "value", str(detection.input_kind))
+    has_person = (
+        detection.person_box is not None
+        or input_kind_val == InputKind.WORN_OUTFIT.value
+        or any(getattr(b, "label", "").strip().lower() in PERSON_LABELS for b in detection.boxes)
+    )
+    if not has_person:
+        raise ValidationError(
+            message="Không phát hiện người hoặc toàn thân trong ảnh. Vui lòng chụp rõ toàn bộ người."
+        )
 
     if session.get(User, user_id) is None:
         session.add(User(id=user_id))
@@ -290,19 +289,21 @@ def delete_user_avatar(
     object is queued in the cleanup outbox in the same transaction. Objects are then deleted
     immediately; any that fail stay queued and converge through the cleanup scheduler.
     """
-    avatar = session.exec(
-        select(TryOnAvatar).where(
-            TryOnAvatar.id == avatar_id,
-            TryOnAvatar.user_id == user_id,
-            TryOnAvatar.deleted_at.is_(None),
-        )
-    ).first()
-    if avatar is None:
-        raise ItemNotFoundError(message="Không tìm thấy ảnh đại diện / người mẫu này.")
-
     now = utc_now()
-    avatar.deleted_at = now
-    session.add(avatar)
+    # Claiming the row first waits for any render transaction holding it, so the
+    # render query below also sees a render committed just before this deletion.
+    claimed = session.execute(
+        update(TryOnAvatar)
+        .where(TryOnAvatar.id == avatar_id, TryOnAvatar.user_id == user_id, TryOnAvatar.deleted_at.is_(None))
+        .values(deleted_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        session.rollback()
+        raise ItemNotFoundError(message="Không tìm thấy ảnh đại diện / người mẫu này.")
+    avatar_media_id = session.exec(
+        select(TryOnAvatar.media_asset_id).where(TryOnAvatar.id == avatar_id)
+    ).first()
 
     renders = session.exec(
         select(TryOnRender).where(
@@ -310,7 +311,7 @@ def delete_user_avatar(
             TryOnRender.avatar_id == avatar_id,
         )
     ).all()
-    asset_ids = [avatar.media_asset_id] if avatar.media_asset_id else []
+    asset_ids = [avatar_media_id] if avatar_media_id else []
     asset_ids.extend(render.media_asset_id for render in renders if render.media_asset_id)
     for render in renders:
         session.delete(render)
@@ -678,6 +679,44 @@ class _AvatarDeletedDuringRender(Exception):
     """The source avatar was deleted while provider passes were running."""
 
 
+_PRESET_AVATAR_IDS = frozenset({"preset-male", "male", "preset-female", "female"})
+
+
+def _claim_active_avatar(session: Session, user_id: str, avatar_id: str | None) -> bool:
+    """Lock a user's avatar row for the rest of the transaction; False if it is deleted.
+
+    The no-op update takes the row lock (the write lock on SQLite), so avatar deletion,
+    which claims the same row, waits until this transaction commits and then also
+    removes the render created here. Built-in presets have no row and always pass.
+    """
+    if not avatar_id or avatar_id in _PRESET_AVATAR_IDS:
+        return True
+    claimed = session.execute(
+        update(TryOnAvatar)
+        .where(TryOnAvatar.id == avatar_id, TryOnAvatar.user_id == user_id, TryOnAvatar.deleted_at.is_(None))
+        .values(deleted_at=TryOnAvatar.deleted_at)
+        .execution_options(synchronize_session=False)
+    )
+    return claimed.rowcount == 1
+
+
+def _discard_staged_render(
+    session: Session, storage: ObjectStorage, *, user_id: str, bucket: str, object_key: str, manifest: object
+) -> None:
+    """Remove an object stored for a render that will not be persisted."""
+    session.rollback()
+    try:
+        storage.delete_object(user_id=user_id, bucket=bucket, object_key=object_key)
+    except ObjectNotFoundError:
+        pass
+    except Exception as delete_error:
+        # The committed manifest keeps the object queued for the cleanup scheduler.
+        logger.error("Discarded render %s stays queued for cleanup: %s", object_key, type(delete_error).__name__)
+        return
+    session.delete(session.merge(manifest))
+    session.commit()
+
+
 def _avatar_is_active(session: Session, user_id: str, avatar_id: str) -> bool:
     # Select a column, not the entity, so the identity map cannot return a stale row.
     return session.exec(
@@ -1030,6 +1069,11 @@ def _execute_virtual_tryon(
             duration_ms=duration_ms,
             status="ready",
         )
+        if not _claim_active_avatar(session, user_id, avatar_record.id if avatar_record else None):
+            _discard_staged_render(
+                session, storage, user_id=user_id, bucket=tryon_bucket, object_key=object_key, manifest=upload_manifest
+            )
+            raise _AvatarDeletedDuringRender()
         try:
             session.add(media_asset)
             session.flush()
@@ -1150,6 +1194,11 @@ def _fallback_to_moodboard(
         duration_ms=duration_ms,
         status="ready",
     )
+    if not _claim_active_avatar(session, user_id, avatar_id):
+        _discard_staged_render(
+            session, storage, user_id=user_id, bucket=tryon_bucket, object_key=object_key, manifest=upload_manifest
+        )
+        raise ValidationError(message="Không tìm thấy người mẫu / ảnh đại diện đã chọn.")
     try:
         session.add(media_asset)
         session.flush()

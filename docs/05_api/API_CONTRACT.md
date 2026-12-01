@@ -80,6 +80,8 @@ Uploads 1–10 images, with a maximum size of 10 MB per image. Multipart fields 
 
 The operation MUST return HTTP `202` with `batch_id` and `status=processing`. Files MUST be stored privately before provider processing begins.
 
+An image larger than 64 megapixels (width × height) is rejected with `422 VALIDATION_ERROR` and `details` containing `width`, `height` and `max_pixels`, before it is decoded in full. An accepted image whose longer side exceeds 4096 px is downscaled to 4096 px, keeping its format and colour profile, before it is stored. The same limits apply to `POST /tryons/avatars`.
+
 ### 2.2 `GET /ingestions/{batch_id}`
 
 Returns current status, quality warnings, and detections for user review:
@@ -122,6 +124,8 @@ multi-photo detections with unknown source retain null rather than guessing.
 Review includes boolean `show_review_hint`, derived without mutation from the
 user's confirmed upload batches according to the ingestion review cadence policy.
 It controls only optional onboarding guidance; current warnings are always actionable.
+
+A batch still `processing` when the API process restarts can never finish, because processing runs inside that process. At startup the API marks every such batch `failed` and appends the quality warning `Quá trình xử lý bị gián đoạn khi hệ thống khởi động lại. Vui lòng tải ảnh lên lại.`
 
 ### 2.2.1 `PATCH /ingestions/{batch_id}/detections/{detection_id}/crop`
 
@@ -538,7 +542,7 @@ Multipart form upload of a user full-body photo with these fields:
 | `consent` | Yes | MUST be `true`: the user explicitly agreed that the photo is sent to the configured external try-on provider |
 | `name` | No | Display name; defaults to `Ảnh của tôi` |
 
-A missing or `false` `consent` MUST return `422 VALIDATION_ERROR` with `details.field = "consent"`, and nothing is stored. Another image format or an unreadable image returns `422 VALIDATION_ERROR`. A file over 10 MB returns `422 VALIDATION_ERROR` with `details.reason = "file_too_large"` as soon as the read passes the limit, before any image processing or detection. The photo's EXIF orientation is applied and its metadata, including GPS location, is removed before it is stored or sent to any service. The photo MUST be verified by a person detector. Returns HTTP `201 Created` with avatar metadata.
+A missing or `false` `consent` MUST return `422 VALIDATION_ERROR` with `details.field = "consent"`, and nothing is stored. Another image format or an unreadable image returns `422 VALIDATION_ERROR`. A file over 10 MB returns `422 VALIDATION_ERROR` with `details.reason = "file_too_large"` as soon as the read passes the limit, before any image processing or detection. The photo's EXIF orientation is applied and its metadata, including GPS location, is removed before it is stored or sent to any service. The photo MUST be verified by a person detector: a photo without a person returns `422 VALIDATION_ERROR`, and when no detector is configured or the detector fails the request returns `503 AVATAR_CHECK_UNAVAILABLE`. In both cases nothing is stored. Returns HTTP `201 Created` with avatar metadata.
 
 ### 8.5 `DELETE /tryons/avatars/{avatar_id}`
 
@@ -554,6 +558,8 @@ The operation MUST verify ownership, then redirect to a short-lived signed URL o
 When streaming through this endpoint, browser clients MUST fetch the bytes with
 their identity (the session cookie, or `X-User-Id` in header mode) and use a
 local blob URL for an image element.
+
+A streamed response carries `Cache-Control: no-store` for media of kind `tryon` and `moodboard` (personal avatars, try-on renders and moodboards), which show the user's likeness, so a browser or proxy keeps no copy after the asset is deleted. Other assets carry `Cache-Control: private, max-age=3600`.
 
 ### 9.2 Public and operational endpoints
 
@@ -596,6 +602,7 @@ All `message` values below are normative user-facing Vietnamese copy.
 | `EMAIL_NOT_VERIFIED` | 403 | `Vui lòng xác nhận email trước khi đăng nhập. Hãy kiểm tra hộp thư của bạn.` |
 | `INVALID_OR_EXPIRED_TOKEN` | 400 | `Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.` |
 | `INCORRECT_PASSWORD` | 403 | `Mật khẩu hiện tại không đúng.` |
+| `AVATAR_CHECK_UNAVAILABLE` | 503 | `Chưa kiểm tra được ảnh lúc này nên ảnh chưa được lưu. Vui lòng thử lại sau.` |
 | `ACCOUNT_DELETION_FAILED` | 503 | `Chưa xóa được tài khoản vì hệ thống lưu trữ đang gặp sự cố. Vui lòng thử lại sau.` |
 | `QUOTA_EXCEEDED` | 429 | Per user: `Bạn đã dùng hết lượt cho hôm nay. Vui lòng quay lại vào ngày mai.` Service-wide: `Hệ thống đã đạt giới hạn sử dụng trong hôm nay. Vui lòng quay lại vào ngày mai.` |
 

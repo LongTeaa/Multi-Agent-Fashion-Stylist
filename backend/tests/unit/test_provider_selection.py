@@ -6,6 +6,8 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -749,3 +751,32 @@ class TestGeminiKeyPoolSingleton:
             pool = dependencies.get_gemini_key_pool(settings)
 
         assert [key.get_secret_value() for key in pool.keys] == ["placeholder-key"]
+
+
+def test_startup_rejects_a_context_provider_without_a_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("CONTEXT_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "")
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="LLM_MODEL is not configured"):
+        with TestClient(app):
+            pass
+
+
+def test_a_missing_detector_model_is_reported(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    from app.core.config import warn_if_detector_model_missing
+
+    settings = Settings(
+        vision_provider="gemini",
+        detector_backend="gemini",
+        detector_fallback_backend="yolo_world",
+        yolo_world_model_path=str(tmp_path / "absent.onnx"),
+        gemini_api_key="test-key",
+        vision_model="gemini-test",
+    )
+    with caplog.at_level("WARNING"):
+        assert warn_if_detector_model_missing(settings) is True
+    assert "runs without a fallback" in caplog.text
+    assert warn_if_detector_model_missing(Settings(detector_backend="fake")) is False

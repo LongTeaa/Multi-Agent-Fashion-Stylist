@@ -30,6 +30,10 @@ def read_upload_limited(stream: BinaryIO, *, filename: str, limit: int = MAX_FIL
     return bytes(total)
 MIN_PIXEL_DIMENSION: Final[int] = 64
 MAX_PIXEL_DIMENSION: Final[int] = 10000
+# Decoding costs about 3 bytes per pixel; 64 MP is roughly 190 MB per image in memory.
+MAX_TOTAL_PIXELS: Final[int] = 64_000_000
+# Longer photos are downscaled before storage; detection and crops gain nothing above this.
+MAX_STORED_DIMENSION: Final[int] = 4096
 
 SUPPORTED_FORMATS: Final[dict[str, tuple[str, str]]] = {
     "JPEG": ("image/jpeg", "jpg"),
@@ -101,6 +105,23 @@ def _strip_metadata(source: Image.Image, img_format: str) -> tuple[bytes, tuple[
     return buffer.getvalue(), clean.size
 
 
+def _downscale(raw_bytes: bytes, img_format: str) -> tuple[bytes, tuple[int, int]]:
+    """Shrink so the longer side is MAX_STORED_DIMENSION, keeping format and colour profile."""
+    with Image.open(BytesIO(raw_bytes)) as source:
+        image = ImageOps.exif_transpose(source)
+        icc_profile = source.info.get("icc_profile")
+        image.thumbnail((MAX_STORED_DIMENSION, MAX_STORED_DIMENSION), Image.Resampling.LANCZOS)
+        image.info = {}
+        options: dict[str, object] = {"icc_profile": icc_profile} if icc_profile else {}
+        if img_format in ("JPEG", "WEBP"):
+            options["quality"] = 90
+        if img_format == "JPEG" and image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        buffer = BytesIO()
+        image.save(buffer, format=img_format, **options)
+        return buffer.getvalue(), image.size
+
+
 def validate_image_bytes(raw_bytes: bytes) -> ValidatedImage:
     """Validate image bytes for MIME type, size limit, and pixel dimensions.
 
@@ -152,6 +173,12 @@ def validate_image_bytes(raw_bytes: bytes) -> ValidatedImage:
             details={"width": img_width, "height": img_height, "max_dimension": MAX_PIXEL_DIMENSION},
         )
 
+    if img_width * img_height > MAX_TOTAL_PIXELS:
+        raise ValidationError(
+            message="Ảnh có độ phân giải quá lớn. Tối đa 64 megapixel.",
+            details={"width": img_width, "height": img_height, "max_pixels": MAX_TOTAL_PIXELS},
+        )
+
     mime_type, extension = SUPPORTED_FORMATS[img_format]
     try:
         with Image.open(BytesIO(raw_bytes)) as source:
@@ -163,6 +190,9 @@ def validate_image_bytes(raw_bytes: bytes) -> ValidatedImage:
         size_bytes = len(raw_bytes)
         if size_bytes > MAX_FILE_SIZE_BYTES:
             raise ValidationError(details={"reason": "normalized_image_too_large"})
+    if max(img_width, img_height) > MAX_STORED_DIMENSION:
+        raw_bytes, (img_width, img_height) = _downscale(raw_bytes, img_format)
+        size_bytes = len(raw_bytes)
     sha256_hash = hashlib.sha256(raw_bytes).hexdigest()
 
     return ValidatedImage(

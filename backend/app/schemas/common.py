@@ -152,3 +152,9 @@ class QuotaExceededError(AppException):
     status_code: int = 429
     code: str = "QUOTA_EXCEEDED"
     message: str = "Bạn đã dùng hết lượt cho hôm nay. Vui lòng quay lại vào ngày mai."
+
+
+class AvatarCheckUnavailableError(AppException):
+    status_code: int = 503
+    code: str = "AVATAR_CHECK_UNAVAILABLE"
+    message: str = "Chưa kiểm tra được ảnh lúc này nên ảnh chưa được lưu. Vui lòng thử lại sau."
