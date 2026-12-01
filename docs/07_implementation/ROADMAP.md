@@ -7,7 +7,7 @@ This is the active roadmap. The completed MVP roadmap (Phases 1–7) is archived
 | Field | Value |
 | :--- | :--- |
 | Baseline | MVP Phases 1–7 and advisor stages 1–6 complete; `main` at the merge of PR #11 |
-| Active phases | Phase 2 — Public Deployment (approved 2026-11-20; in progress, code items done 2026-11-30). |
+| Active phases | Phase 2 — Public Deployment (approved 2026-11-20; in progress, code items done 2026-11-30). Phase 10 — Release Readiness and CI/CD (approved 2026-11-30). |
 | Completed phases | Phase 9 — Account Lifecycle (requested and complete 2026-11-30). Phase 8 — Public Landing Page (requested 2026-11-30, upgraded and complete the same day). Phase 7 — Interface Polish Before Deployment (approved and complete 2026-11-26). Phase 1 — Live-Provider Ingestion Evaluation (approved 2026-11-19; complete 2026-11-25). Phase 3 — Try-On Provider Spike (approved 2026-11-20; complete 2026-11-22). Phase 4 — Switch Try-On to FLUX VTO (approved 2026-11-22; complete 2026-11-22, merged in PR #17). Phase 5 — Gemini Detector with YOLO-World Fallback (approved and complete 2026-11-25). Phase 6 — Live Multi-Agent Benchmark (recorded after the fact, complete 2026-11-25, PR #21 and #22). |
 | Open alignment items | `ALIGNMENT_BACKLOG.md` |
 
@@ -404,5 +404,47 @@ cd frontend; npx vitest run; npx tsc --noEmit; npm run build; cd ..
 ```powershell
 cd backend; python -m pytest tests/unit/test_account_service.py tests/integration/test_account_api.py -q; python -m pytest -q; cd ..
 cd frontend; npx vitest run; npx tsc --noEmit; cd ..
+./scripts/verify_documentation.ps1
+```
+
+## Phase 10 — Release Readiness and CI/CD
+
+**Status:** Approved by the owner on 2026-11-30: every "must do before deployment" and "fix before inviting real people" item of the 2026-11-30 readiness assessment, and, from the production-product list, CI/CD only. Monitoring, off-server backup automation, terms of service and captcha stay out of scope. Recommendation, scoring and ingestion behavior MUST NOT change, except where an item below says so.
+
+**Goal:** Close the remaining review findings that matter for real users, prove the current code on PostgreSQL and in the full production stack, give the owner a tested way to move the demo data to the server, and gate every change with automated checks and a repeatable deployment.
+
+**Specification files:**
+
+- `../archive/reports/PRE_DEPLOYMENT_REVIEW_2026-11-27.md` and `PRE_DEPLOYMENT_REVIEW_2026-11-30.md` (open findings).
+- `../05_api/API_CONTRACT.md` sections 2.1, 8.4 and 9.1 (uploads, avatar person check, media caching); updated by this phase.
+- `../../deploy/README.md` (runbook); updated by this phase.
+
+**Checklist:**
+
+- [x] Avatar upload: refuse to store a personal photo when the person check cannot run (detector error or no detector), as `API_CONTRACT.md` §8.4 requires.
+- [x] Avatar deletion and try-on rendering: serialize the final active-avatar check with the render insert and with deletion, for both the provider and the moodboard path, so a deleted avatar never gains a new render; remove any object staged for a rejected render.
+- [x] Private media: avatars, try-on renders and moodboards are served with `Cache-Control: no-store`.
+- [x] Ingestion batches left `processing` by a restart are moved to `failed` at startup with an actionable message.
+- [x] Uploads: reject images above a total pixel limit and downscale very large photos before storage.
+- [x] Startup validates every enabled provider (context, detector, weather) and warns when a configured detector model file is missing.
+- [ ] CI: GitHub Actions for the backend suite on SQLite and PostgreSQL, the frontend tests, types, lint and build, documentation, and both Docker images; ESLint passes.
+- [x] CD: a manually started workflow that backs up and deploys to the VPS over SSH once the owner adds the secrets.
+- [x] Demo data: a tested procedure that packages the local database and images into a backup archive that `deploy/restore.sh` loads on the server.
+- [x] Dependency vulnerability scan of the frontend and backend (`npm audit` and `pip-audit`: none left).
+- [x] Full backend suite on PostgreSQL for the current code (1061 passed, 6 SQLite-only skipped; SQLite 1067 passed).
+- [x] Full production-stack rehearsal with the current images, including email delivery to a local test inbox (`../archive/reports/PRODUCTION_REHEARSAL_2026-12-01.md`).
+
+**Acceptance criteria:**
+
+- The open P1 findings of the 2026-11-27 review are closed with tests; the P2 items above are closed with tests.
+- CI is green on `main`; a failing test, type error or lint error fails the workflow.
+- The deployment workflow does nothing until its secrets exist and takes a backup before updating.
+- The packaged demo data restores into the rehearsal stack and the demo wardrobe is visible over HTTPS.
+
+**Executable Commands:**
+
+```powershell
+cd backend; python -m pytest -q; cd ..
+cd frontend; npx vitest run; npx tsc --noEmit; npm run lint; npm run build; cd ..
 ./scripts/verify_documentation.ps1
 ```

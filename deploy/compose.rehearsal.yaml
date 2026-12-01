@@ -1,0 +1,28 @@
+# Local rehearsal of the production stack with a test inbox instead of a real SMTP
+# provider. Never use on the server.
+#
+#   docker compose --env-file .env.production -f compose.prod.yaml -f deploy/compose.rehearsal.yaml up -d --build
+#
+# Set SITE_DOMAIN=localhost in that .env.production. Emails appear at http://127.0.0.1:8025.
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: "no"
+
+  api:
+    environment:
+      EMAIL_BACKEND: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
+      # Mailpit accepts mail without authentication; any login attempt fails.
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      EMAIL_FROM: Fashion Stylist <no-reply@localhost>
+    depends_on:
+      mailpit:
+        condition: service_started

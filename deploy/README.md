@@ -41,7 +41,19 @@ The stack runs with `APP_ENV=production` and `AUTH_MODE=session`: people sign in
    docker compose --env-file .env.production -f compose.prod.yaml restart api
    ```
 
-   Without the file the Gemini detector runs with no fallback; the API logs a warning.
+   Without the file the Gemini detector runs with no fallback; the API logs a warning at startup.
+
+   The API also refuses to start when a configured provider cannot work, such as a missing API key or a context provider without a model, so a wrong `.env.production` fails at `up` rather than on the first request.
+
+## Starting with the demo data
+
+Production can start empty or with the wardrobes used during development. To carry the local data over, run on the development machine (Docker needed):
+
+```sh
+deploy/package_local_data.sh
+```
+
+It reads `DATABASE_URL` and the storage settings from `.env`, copies the database into a throwaway PostgreSQL 16, and writes `backups/fashion-stylist-local-<UTC time>.tar` in the backup format below, with `source=local` in its manifest. Copy the archive to the server (`scp`), then, before inviting anyone, load it with `deploy/restore.sh` (see "Restore") and give the demo accounts an email and password with `set_user_credentials.py` (see "Accounts"). The archive holds personal photos: delete the local copy once the server has it.
 
 ## Privacy notice
 
@@ -101,7 +113,7 @@ The script verifies the checksums, starts PostgreSQL and MinIO, refuses to conti
 
 | Task | Command (prefix `docker compose --env-file .env.production -f compose.prod.yaml`) |
 | :--- | :--- |
-| Deploy a new revision | `git pull`, then `up -d --build` |
+| Deploy a new revision | `deploy/update.sh [revision]` (see "Continuous deployment") |
 | Follow logs | `logs -f api web caddy` |
 | Status and health | `ps` |
 | PostgreSQL shell | `exec postgres psql -U "$POSTGRES_USER" "$POSTGRES_DB"` |
@@ -109,9 +121,39 @@ The script verifies the checksums, starts PostgreSQL and MinIO, refuses to conti
 
 Logs rotate at 10 MB, five files per service. Memory limits: API 3 GB, PostgreSQL and MinIO 1 GB each, frontend 768 MB, Caddy 256 MB.
 
+## Continuous integration and deployment
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request: the backend suite on SQLite and on PostgreSQL 16, the frontend lint, tests, type check and build, the documentation check, and a build of both images with the compose files validated.
+
+`.github/workflows/deploy.yml` deploys by hand from the Actions tab ("Run workflow", with a branch, tag or commit). It connects over SSH and runs `deploy/update.sh` on the server, which refuses a checkout with local changes, fetches, takes a backup if the database is running, checks out the revision, runs `up -d --build --wait`, and fails unless `https://$SITE_DOMAIN/api/v1/auth/config` and `/welcome` answer. Run CI on the revision first; a failed update is undone by deploying the previous revision, or by restoring the backup it took when a migration went wrong.
+
+Set it up once:
+
+1. On the server, create a deploy user in the `docker` group that owns the repository checkout, and add a dedicated SSH public key to its `~/.ssh/authorized_keys`.
+2. In the GitHub repository, create the environment `production` (Settings, Environments). Adding yourself as a required reviewer makes every deployment wait for approval.
+3. Add these environment secrets:
+
+| Secret | Value |
+| :--- | :--- |
+| `DEPLOY_HOST` | Server address |
+| `DEPLOY_USER` | The deploy user |
+| `DEPLOY_SSH_KEY` | The private key matching step 1 |
+| `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan -t ed25519 <host>`, checked against the server's own fingerprint |
+| `DEPLOY_PATH` | Absolute path of the checkout, for example `/opt/fashion-stylist` |
+
+Until all five exist the workflow only reports that deployment is not configured.
+
 ## Local rehearsal
 
 Set `SITE_DOMAIN=localhost` in `.env.production` and run the same `up -d --build`. Caddy serves `https://localhost` with a certificate from its own local CA, so the browser shows a warning unless that CA is trusted.
+
+To see the account emails, add `deploy/compose.rehearsal.yaml`. It starts a Mailpit test inbox and points the API's SMTP settings at it; open `http://127.0.0.1:8025` to read the messages:
+
+```sh
+docker compose --env-file .env.production -f compose.prod.yaml -f deploy/compose.rehearsal.yaml up -d --build
+```
+
+`deploy/restore.sh` starts the stack from `compose.prod.yaml` alone; run the command above again after a restore to point the API back at Mailpit.
 
 ## Images
 
