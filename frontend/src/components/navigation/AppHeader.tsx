@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookmarkIcon, HangerIcon, LooksIcon, ProfileIcon } from '@/components/ui/icons';
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { ButtonMark } from '@/components/brand/ButtonMark';
 
 export interface NavItem {
   href: string;
@@ -24,14 +25,17 @@ export function BrandMark({ className = '' }: { className?: string }) {
   return (
     <Link
       href="/"
-      className={`group inline-flex items-center gap-2 rounded-md text-ink ${className}`}
+      className={`group inline-flex items-baseline rounded-md text-ink ${className}`}
       aria-label="Stylora — Trang chủ"
     >
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-paper transition-colors group-hover:bg-accent">
-        <HangerIcon size={17} />
-      </span>
-      <span className="display whitespace-nowrap text-[1.2rem] leading-none">
-        Styl<em className="not-italic text-accent">ora</em>
+      {/* The "o" of the wordmark is the button mark. */}
+      <span aria-hidden="true" className="display inline-flex items-baseline whitespace-nowrap text-[1.45rem] leading-none tracking-[-0.01em]">
+        Styl
+        <ButtonMark
+          size={14}
+          className="mx-[1px] translate-y-[1px] self-baseline transition-colors group-hover:text-accent"
+        />
+        ra
       </span>
     </Link>
   );

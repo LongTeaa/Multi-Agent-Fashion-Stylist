@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <style>
+    .ring { stroke: #1C1916; }
+    .stitch { stroke: #9A4A2E; }
+    @media (prefers-color-scheme: dark) {
+      .ring { stroke: #F7F4EF; }
+      .stitch { stroke: #E0A487; }
+    }
+  </style>
+  <circle class="ring" cx="60" cy="60" r="46" fill="none" stroke-width="16"/>
+  <path class="stitch" d="M43 43 L77 77 M77 43 L43 77" fill="none" stroke-width="16" stroke-linecap="round"/>
+</svg>
