@@ -10,5 +10,6 @@
 !backend/scripts/create_invite_code.py
 !backend/scripts/set_user_credentials.py
 !backend/scripts/media_backup.py
+!backend/scripts/delete_user.py
 **/__pycache__
 **/*.pyc
