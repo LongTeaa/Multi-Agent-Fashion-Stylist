@@ -257,7 +257,16 @@ def delete_account(session: Session, storage: ObjectStorage, *, user_id: str, pa
     user = session.get(User, user_id)
     if user is None or not user.password_hash or not verify_password(user.password_hash, password):
         raise IncorrectPasswordError()
+    return purge_account(session, storage, user_id=user_id)
 
+
+def purge_account(session: Session, storage: ObjectStorage, *, user_id: str) -> int:
+    """Delete every stored object and row of an account without a password check.
+
+    For the account owner's own request through `delete_account`, and for an operator
+    removing an account that cannot sign in. Same guarantee: objects first, and no row
+    is deleted if any object cannot be removed. The caller commits.
+    """
     locations = {
         (asset.bucket, asset.object_key)
         for asset in session.exec(select(MediaAsset).where(MediaAsset.user_id == user_id))

@@ -1,8 +1,8 @@
 """Give an existing account (for example a demo wardrobe owner) an email and password.
 
-The password is read from the terminal, or from the STYLIST_PASSWORD environment
-variable for automation; it is never taken from the command line or committed.
-Existing sessions of the account are revoked.
+The password is read from the terminal twice and must match, or from the
+STYLIST_PASSWORD environment variable for automation; it is never taken from the
+command line or committed. Existing sessions of the account are revoked.
 
     cd backend
     python scripts/set_user_credentials.py --user-id <uuid> --email demo.nu@example.com
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from sqlalchemy import update
@@ -55,13 +56,21 @@ def set_user_credentials(database_url: str, *, user_id: str, email: str, passwor
         engine.dispose()
 
 
+def read_new_password(prompt: Callable[[str], str] = getpass.getpass) -> str:
+    """Ask for the password twice; the terminal hides it, so a typo would go unnoticed."""
+    password = prompt("New password: ")
+    if prompt("Repeat password: ") != password:
+        raise SystemExit("The passwords do not match. Nothing was changed.")
+    return password
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--user-id", required=True)
     parser.add_argument("--email", required=True)
     parser.add_argument("--database-url", default=None, help="Defaults to DATABASE_URL")
     args = parser.parse_args(argv)
-    password = os.environ.get("STYLIST_PASSWORD") or getpass.getpass("New password: ")
+    password = os.environ.get("STYLIST_PASSWORD") or read_new_password()
     set_user_credentials(
         args.database_url or get_settings().database_url, user_id=args.user_id, email=args.email, password=password
     )

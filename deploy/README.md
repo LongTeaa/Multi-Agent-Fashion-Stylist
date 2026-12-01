@@ -74,11 +74,18 @@ docker compose --env-file .env.production -f compose.prod.yaml exec api \
   python scripts/create_invite_code.py --max-uses 10 --days 30 --note "pilot group"
 ```
 
-Give an existing account, such as a demo wardrobe owner, an email and password. The password is read from the terminal and the account's sessions are revoked:
+Give an existing account, such as a demo wardrobe owner, an email and password. The password is read from the terminal twice and must match, and the account's sessions are revoked:
 
 ```sh
 docker compose --env-file .env.production -f compose.prod.yaml exec api \
   python scripts/set_user_credentials.py --user-id <uuid> --email demo@example.com
+```
+
+Delete an account that cannot sign in, such as development test data that came with a restore. The script prints what the account holds and asks for its id again; it removes the account's images first and deletes no row if any image cannot be removed. People delete their own account from the account page instead.
+
+```sh
+docker compose --env-file .env.production -f compose.prod.yaml exec api \
+  python scripts/delete_user.py --user-id <uuid>
 ```
 
 ## Backups

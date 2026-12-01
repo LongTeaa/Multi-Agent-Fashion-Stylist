@@ -191,6 +191,41 @@ def test_delete_account_removes_every_row_and_object_but_nothing_of_others(
     assert [path for path in files if other in path.as_posix()]
 
 
+def test_operator_delete_script_removes_only_the_chosen_account(
+    migrated_database: tuple[object, Engine], tmp_path: Path
+) -> None:
+    from scripts.delete_user import delete_user, describe_user
+
+    _, engine = migrated_database
+    url = engine.url.render_as_string(hide_password=False)
+    storage = LocalObjectStorage(root=tmp_path / "storage", buckets=BUCKETS)
+    with Session(engine) as session:  # a restored account with no email or password
+        session.add(User(id="2649d882-8d5e-44bc-8137-eb068c0f0756"))
+        session.commit()
+    stale, kept = "2649d882-8d5e-44bc-8137-eb068c0f0756", _user(engine)
+    _seed_account(engine, storage, stale)
+    _seed_account(engine, storage, kept)
+    with Session(engine) as session:
+        assert describe_user(session, stale) == {"email": "-", "wardrobe_items": 1, "outfits": 1, "media_assets": 1}
+        assert describe_user(session, "no-such-user") is None
+
+    assert delete_user(url, storage, user_id=stale) == 1
+    assert _rows_for(engine, stale) == 0
+    assert _rows_for(engine, kept) > 1
+    with pytest.raises(SystemExit):
+        delete_user(url, storage, user_id=stale)
+
+
+def test_credentials_script_rejects_a_mistyped_repeat() -> None:
+    from scripts.set_user_credentials import read_new_password
+
+    answers = iter(["demo password", "demo pasword"])
+    with pytest.raises(SystemExit, match="do not match"):
+        read_new_password(lambda _prompt: next(answers))
+    answers = iter(["demo password", "demo password"])
+    assert read_new_password(lambda _prompt: next(answers)) == "demo password"
+
+
 class _FailingStorage(LocalObjectStorage):
     def delete_object(self, *, user_id: str, bucket: str, object_key: str) -> None:
         raise ObjectStorageError("unavailable")
