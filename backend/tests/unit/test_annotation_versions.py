@@ -12,7 +12,10 @@ def test_annotation_version_changes_only_reviewed_source_and_preserves_threshold
     old_bytes = (FIXTURES / "vision_real_review_v1.json").read_bytes()
     old = json.loads(old_bytes)
     new = json.loads((FIXTURES / "vision_real_review_v2.json").read_text(encoding="utf-8"))
-    assert new["supersedes_manifest_sha256"] == sha256(old_bytes).hexdigest()
+    # The superseded manifest was hashed in a Windows checkout, with CRLF line endings;
+    # rebuild that form so the check holds whatever line endings git checks out.
+    crlf_bytes = old_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    assert new["supersedes_manifest_sha256"] == sha256(crlf_bytes).hexdigest()
     assert new["iou_threshold"] == old["iou_threshold"] == .5
     assert new["cases"][1:] == old["cases"][1:]
     assert new["cases"][0]["sha256"] == old["cases"][0]["sha256"]

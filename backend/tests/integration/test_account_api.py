@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,9 +13,10 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 
 from app.core.config import get_settings
-from app.core.dependencies import get_mailer
+from app.core.dependencies import get_mailer, get_object_storage
 from app.main import app
 from app.models.entities import InviteCode, User
+from app.repositories.object_storage import LocalObjectStorage, StorageBuckets
 from app.services.auth_service import token_digest
 from tests.integration.test_auth_api import emailed_token
 
@@ -28,8 +30,16 @@ def _client() -> TestClient:
 
 
 @pytest.fixture
-def session_mode(migrated_database: tuple[object, Engine], monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
+def session_mode(
+    migrated_database: tuple[object, Engine], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[Engine]:
     _, engine = migrated_database
+    # Export and deletion read object storage; keep it independent of the developer's .env.
+    storage = LocalObjectStorage(
+        root=tmp_path / "storage",
+        buckets=StorageBuckets(wardrobe="wardrobe-private", thumbnails="wardrobe-thumbnails", tryon="tryon-private"),
+    )
+    app.dependency_overrides[get_object_storage] = lambda: storage
     monkeypatch.setenv("AUTH_MODE", "session")
     monkeypatch.setenv("FRONTEND_URL", ORIGIN)
     get_settings.cache_clear()
