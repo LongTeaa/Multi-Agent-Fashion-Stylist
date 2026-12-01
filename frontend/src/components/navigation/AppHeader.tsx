@@ -25,13 +25,13 @@ export function BrandMark({ className = '' }: { className?: string }) {
     <Link
       href="/"
       className={`group inline-flex items-center gap-2 rounded-md text-ink ${className}`}
-      aria-label="Fashion Stylist — Trang chủ"
+      aria-label="Stylora — Trang chủ"
     >
       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-paper transition-colors group-hover:bg-accent">
         <HangerIcon size={17} />
       </span>
       <span className="display whitespace-nowrap text-[1.2rem] leading-none">
-        Fashion <em className="not-italic text-accent">Stylist</em>
+        Styl<em className="not-italic text-accent">ora</em>
       </span>
     </Link>
   );

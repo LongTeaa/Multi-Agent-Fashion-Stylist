@@ -22,7 +22,7 @@ services:
       # Mailpit accepts mail without authentication; any login attempt fails.
       SMTP_USERNAME: ""
       SMTP_PASSWORD: ""
-      EMAIL_FROM: Fashion Stylist <no-reply@localhost>
+      EMAIL_FROM: Stylora <no-reply@localhost>
     depends_on:
       mailpit:
         condition: service_started

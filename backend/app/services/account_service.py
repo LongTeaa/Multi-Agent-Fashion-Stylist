@@ -324,7 +324,7 @@ def export_account(session: Session, storage: ObjectStorage, *, user_id: str) ->
         write_json("images.json", images)
         archive.writestr(
             "README.txt",
-            "Dữ liệu tài khoản Fashion Stylist của bạn.\n"
+            "Dữ liệu tài khoản Stylora của bạn.\n"
             "Các tệp .json chứa thông tin tài khoản, sở thích, tủ đồ, bộ phối, đánh giá và lịch sử mặc.\n"
             "Thư mục images chứa ảnh món đồ, ảnh thu nhỏ, ảnh toàn thân và ảnh mặc thử còn được lưu.\n",
         )

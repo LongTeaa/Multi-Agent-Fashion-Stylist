@@ -6,7 +6,7 @@ from html import escape
 
 from app.services.mailer import OutgoingEmail
 
-_BRAND = "Fashion Stylist"
+_BRAND = "Stylora"
 
 
 def _html(title: str, intro: str, link: str, button: str, note: str) -> str:

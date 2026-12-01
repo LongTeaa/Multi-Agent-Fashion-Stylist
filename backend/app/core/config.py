@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # "console" writes emails to the log (development only), "fake" keeps them in memory
     # for tests, "smtp" sends them; production requires "smtp".
     email_backend: Literal["console", "fake", "smtp"] = "console"
-    email_from: str = "Fashion Stylist <no-reply@localhost>"
+    email_from: str = "Stylora <no-reply@localhost>"
     smtp_host: str | None = None
     smtp_port: PositiveInt = 587
     smtp_username: str | None = None

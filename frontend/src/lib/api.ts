@@ -326,7 +326,7 @@ export async function downloadAccountExport(): Promise<{ blob: Blob; filename: s
   }
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const match = /filename="([^"]+)"/.exec(disposition);
-  return { blob: await response.blob(), filename: match?.[1] ?? 'fashion-stylist-du-lieu.zip' };
+  return { blob: await response.blob(), filename: match?.[1] ?? 'stylora-du-lieu.zip' };
 }
 
 export async function signOut(): Promise<void> {

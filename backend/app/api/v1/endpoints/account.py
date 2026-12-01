@@ -54,7 +54,7 @@ def download_account_data(
         content=archive,
         media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="fashion-stylist-du-lieu-{stamp}.zip"',
+            "Content-Disposition": f'attachment; filename="stylora-du-lieu-{stamp}.zip"',
             "Cache-Control": "no-store",
         },
     )

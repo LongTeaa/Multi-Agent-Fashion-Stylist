@@ -19,8 +19,8 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   title: {
-    default: "Fashion Stylist — Phối đồ từ tủ đồ của bạn",
-    template: "%s · Fashion Stylist",
+    default: "Stylora — Phối đồ từ tủ đồ của bạn",
+    template: "%s · Stylora",
   },
   description:
     "Chụp ảnh quần áo bạn đang có, mô tả dịp và thời tiết, nhận bộ phối phù hợp từ chính tủ đồ của bạn.",
