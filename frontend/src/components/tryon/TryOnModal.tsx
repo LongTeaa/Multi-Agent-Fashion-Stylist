@@ -227,8 +227,12 @@ export function TryOnModal({
       }
       return;
     }
-    void fetchAvatars();
-    const generationTask = window.setTimeout(() => void generate(), 0);
+    // Both start in a task, not in the effect body, so their state updates
+    // never run synchronously inside the effect.
+    const generationTask = window.setTimeout(() => {
+      void fetchAvatars();
+      void generate();
+    }, 0);
     return () => {
       window.clearTimeout(generationTask);
       if (abortControllerRef.current) {
